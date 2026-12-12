@@ -48,10 +48,14 @@ export default function RegionDetail({ city, gap, onAsk }: RegionDetailProps) {
 
       <div className="mt-2 flex items-end justify-between gap-2">
         <div className="flex items-end gap-1.5">
-          <span className="text-[22px] leading-none tabular-nums text-text-primary">
+          <span
+            className={`leading-none tabular-nums text-text-primary ${
+              city.published ? 'text-[22px]' : 'text-[15px]'
+            }`}
+          >
             {formatWan(city.yield_wan_t)}
           </span>
-          <span className="pb-0.5 text-[11.5px] text-text-muted">万吨</span>
+          {city.published && <span className="pb-0.5 text-[11.5px] text-text-muted">万吨</span>}
         </div>
         {city.share_pct !== null && (
           <span className="pb-0.5 text-[11.5px] text-text-faint">占全省 {city.share_pct.toFixed(1)}%</span>
