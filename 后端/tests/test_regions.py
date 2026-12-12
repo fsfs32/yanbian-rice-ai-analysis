@@ -1,0 +1,83 @@
+"""一张图数据接口与口径测试。
+
+这里守的是「数字不能打架」：地图、问答工具、页面合计必须来自同一份 CSV，
+且「未公布」必须原样透出（None），不能被 0 顶替。
+"""
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services.data_source import CITY_YIELD_2025, InMemoryRiceDataSource
+from app.services import region_data
+
+client = TestClient(app)
+
+
+def test_regions_returns_nine_cities_with_unpublished_baishan() -> None:
+    response = client.get("/api/regions")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["year"] == 2025
+    assert body["province_yield"] == 682.65
+    assert body["published_total"] == 661.31
+    assert len(body["cities"]) == 9
+
+    baishan = next(item for item in body["cities"] if item["name"] == "白山市")
+    assert baishan["published"] is False
+    assert baishan["yield_wan_t"] is None
+    assert baishan["rank"] is None
+    assert baishan["share_pct"] is None
+    assert "未单列稻谷" in baishan["note"]
+
+
+def test_regions_rank_and_share_follow_the_published_order() -> None:
+    body = client.get("/api/regions").json()
+    published = [item for item in body["cities"] if item["published"]]
+
+    assert [item["rank"] for item in published] == list(range(1, len(published) + 1))
+    assert published[0]["name"] == "白城市"
+    assert published[0]["yield_wan_t"] == 189.18
+    # 延边州 21.85 万吨，占全省约 3.2%
+    yanbian = next(item for item in published if item["name"] == "延边州")
+    assert yanbian["share_pct"] == 3.2
+    # 已公布市州的占比之和，应当等于 661.31 / 682.65
+    assert round(sum(item["share_pct"] or 0.0 for item in published), 1) == 96.9
+
+
+def test_regions_carries_real_yanbian_trend() -> None:
+    body = client.get("/api/regions").json()
+
+    assert body["trend_region"] == "延边州"
+    assert len(body["trend"]) == 10
+    assert body["trend"][0] == {"year": 2016, "yield_wan_t": 17.4}
+    assert body["trend"][-1] == {"year": 2025, "yield_wan_t": 21.85}
+
+
+def test_regions_without_published_data_returns_empty_cities() -> None:
+    body = client.get("/api/regions", params={"year": 2020}).json()
+
+    assert body["cities"] == []
+    assert body["province_yield"] is None
+    assert "只收录 2025 年" in body["note"]
+
+
+def test_map_and_tool_share_the_same_numbers() -> None:
+    """地图接口与 query_cities 工具必须口径一致，否则问答会自己打自己。"""
+    tool_payload = InMemoryRiceDataSource().query_cities(2025)
+    api_payload = client.get("/api/regions").json()
+
+    tool_numbers = {item["name"]: item["yield"] for item in tool_payload["cities"]}
+    api_numbers = {
+        item["name"]: item["yield_wan_t"] for item in api_payload["cities"] if item["published"]
+    }
+    assert tool_numbers == api_numbers == CITY_YIELD_2025
+
+
+def test_region_csv_is_single_source_of_truth() -> None:
+    rows = region_data.load_regions()
+
+    assert {row.level for row in rows} == {"province", "city"}
+    assert region_data.available_years() == [2025]
+    assert region_data.published_total(2025) == 661.31
