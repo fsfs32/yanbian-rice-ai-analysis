@@ -17,9 +17,37 @@ interface TooltipParam {
   value?: unknown;
 }
 
-/** 只有最深一档（150 万吨以上）用白字，其余用深灰：中间档 #7ba85a 上白字对比度不够 */
-function labelColor(value: number | null): string {
-  return value !== null && value >= 150 ? '#ffffff' : '#2f3438';
+/** ECharts 地图投影的纵横比修正；计算 layoutSize 时要与 option 里的取值保持一致 */
+export const MAP_ASPECT_SCALE = 0.85;
+
+/**
+ * 按容器尺寸与地图真实宽高比算出 layoutSize。
+ *
+ * ECharts 的 layoutSize 不是「宽度」：宽高比 ≥ 1 时它表示宽度，< 1 时表示高度
+ * （见 echarts geoCreator 的 viewRect 计算）。所以必须按宽高比分两路取最小值，
+ * 否则接近方形的县级地图会把高度撑出容器。
+ */
+export function fitMapLayoutSize(width: number, height: number, aspect: number): number {
+  const ratio = aspect > 0 ? aspect : 1.5;
+  return ratio >= 1
+    ? Math.round(Math.min(width * 0.98, height * 0.98 * ratio))
+    : Math.round(Math.min(height * 0.98, (width * 0.98) / ratio));
+}
+
+/** 标签字体与页面保持一致，避免画布里退回默认字体显得突兀 */
+const LABEL_FONT_FAMILY =
+  "'Inter', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+
+/** 最深一档深绿底用白字；其余用深灰字 + 白描边，压在任何底色上都清楚 */
+function labelStyle(value: number | null): {
+  color: string;
+  textBorderColor?: string;
+  textBorderWidth?: number;
+} {
+  if (value !== null && value >= 150) {
+    return { color: '#ffffff' };
+  }
+  return { color: '#2f3438', textBorderColor: 'rgba(255,255,255,0.92)', textBorderWidth: 2 };
 }
 
 /**
@@ -47,7 +75,7 @@ export function buildRegionMapOption(
       value,
       selected: shortName === selected,
       // item 级 label 会覆盖 series 级设置，只写 color 时要用 showLabels 显式控制
-      ...(showLabels ? { label: { color: labelColor(value) } } : {}),
+      ...(showLabels ? { label: labelStyle(value) } : {}),
       ...(value === null
         ? {
             itemStyle: {
@@ -116,13 +144,18 @@ export function buildRegionMapOption(
         // 地图吃满画布：太小会让大片留白抢走主视觉的分量
         layoutCenter: ['50%', '50%'],
         layoutSize,
-        aspectScale: 0.85,
+        aspectScale: MAP_ASPECT_SCALE,
         cursor: 'pointer',
         // 首次出现时按市州错开一点，读起来像地图"逐块点亮"，不是整块闪现
         animationDelay: (index: number) => index * 35,
         label: {
           show: showLabels,
-          fontSize: 12,
+          fontSize: 11.5,
+          fontWeight: 500,
+          fontFamily: LABEL_FONT_FAMILY,
+          color: '#2f3438',
+          textBorderColor: 'rgba(255,255,255,0.92)',
+          textBorderWidth: 2,
           formatter: (params: TooltipParam) => toShortName(params.name ?? ''),
         },
         itemStyle: {

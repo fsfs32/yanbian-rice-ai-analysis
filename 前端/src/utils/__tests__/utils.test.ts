@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { calcKpi, formatNumber, formatWan } from '../calcKpi';
 import { buildOption, FIELD_LABEL } from '../chartOption';
 import { sampleSeries } from '../csvInsight';
+import { fitMapLayoutSize } from '../mapOption';
 import { getMockResponse } from '../mockData';
 import { validateAskResponse } from '../validateAskResponse';
 
@@ -111,6 +112,36 @@ describe('图表系列与数据抽稀', () => {
     expect(sampled.values).toHaveLength(500);
     expect(sampled.values[0]).toBe(0);
     expect(sampled.values[499]).toBe(4999);
+  });
+});
+
+describe('地图尺寸按真实宽高比收敛在容器内', () => {
+  const W = 900;
+  const H = 500;
+
+  /** 按 ECharts 规则把 layoutSize 还原成实际绘制宽高：比例 ≥ 1 时是宽度，< 1 时是高度 */
+  const drawnSize = (size: number, aspect: number) =>
+    aspect >= 1 ? { width: size, height: size / aspect } : { width: size * aspect, height: size };
+
+  it.each([
+    ['省级长条', 1.51],
+    ['长春近似', 1.25],
+    ['吉林市近方形', 0.93],
+    ['松原更扁', 1.68],
+    ['白城中等', 1.12],
+  ])('%s 地图不超出容器', (_label, aspect) => {
+    const { width, height } = drawnSize(fitMapLayoutSize(W, H, aspect), aspect);
+    expect(width).toBeLessThanOrEqual(W);
+    expect(height).toBeLessThanOrEqual(H);
+  });
+
+  it('宽地图仍尽量铺满高度', () => {
+    const size = fitMapLayoutSize(W, H, 1.51);
+    expect(drawnSize(size, 1.51).height).toBeGreaterThan(H * 0.9);
+  });
+
+  it('宽高比缺失时退回省级比例，不产生 NaN', () => {
+    expect(fitMapLayoutSize(W, H, 0)).toBe(fitMapLayoutSize(W, H, 1.5));
   });
 });
 

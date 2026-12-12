@@ -10,17 +10,73 @@ import { CanvasRenderer } from 'echarts/renderers';
 import type { RegionYieldItem } from '../../types';
 import { toShortName } from '../../utils/mapTheme';
 import { mergeRegionItems } from '../../utils/regionInsight';
-import { buildRegionMapOption } from '../../utils/mapOption';
+import { MAP_ASPECT_SCALE, buildRegionMapOption, fitMapLayoutSize } from '../../utils/mapOption';
+import { assignLabelCenters } from '../../utils/geoLabel';
 
 echarts.use([EChartsMapChart, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
 type GeoJson = Parameters<typeof echarts.registerMap>[1];
 
+interface RegisteredMap {
+  names: string[];
+  /** 地图的显示宽高比（已乘 aspectScale），用于按真实比例计算 layoutSize */
+  aspect: number;
+}
+
 /** 地图只注册一次：多个组件实例、多张地图并发挂载时各自缓存 */
-const registry = new Map<string, Promise<string[]>>();
+const registry = new Map<string, Promise<RegisteredMap>>();
+
+interface BoundingBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/** 递归收集 GeoJSON 所有坐标点，算出经纬度包围盒 */
+function collectPoints(node: unknown, box: BoundingBox): void {
+  if (!Array.isArray(node)) return;
+  if (typeof node[0] === 'number' && typeof node[1] === 'number') {
+    const x = node[0];
+    const y = node[1];
+    box.minX = Math.min(box.minX, x);
+    box.maxX = Math.max(box.maxX, x);
+    box.minY = Math.min(box.minY, y);
+    box.maxY = Math.max(box.maxY, y);
+    return;
+  }
+  for (const child of node) collectPoints(child, box);
+}
+
+/**
+ * 从边界数据算显示宽高比。
+ * 全省约 1.5:1，但县级差异很大（吉林市接近方形），写死比例会让地图撑出容器。
+ */
+function geoVisualAspect(geoJson: GeoJson): number {
+  const box: BoundingBox = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+  const features = (
+    geoJson as unknown as {
+      features?: {
+        geometry?: { coordinates?: unknown; geometries?: { coordinates?: unknown }[] };
+      }[];
+    }
+  ).features;
+
+  for (const feature of features ?? []) {
+    collectPoints(feature.geometry?.coordinates, box);
+    for (const child of feature.geometry?.geometries ?? []) {
+      collectPoints(child.coordinates, box);
+    }
+  }
+
+  const width = box.maxX - box.minX;
+  const height = box.maxY - box.minY;
+  if (!(width > 0) || !(height > 0)) return 1.5;
+  return (width / height) * MAP_ASPECT_SCALE;
+}
 
 /** 地图里有哪些区域名（GeoJSON 的 properties.name），用于给没录入数据的区域补「未公布」 */
-function ensureMapRegistered(mapName: string, geoUrl: string): Promise<string[]> {
+function ensureMapRegistered(mapName: string, geoUrl: string): Promise<RegisteredMap> {
   const cached = registry.get(mapName);
   if (cached) return cached;
 
@@ -30,12 +86,18 @@ function ensureMapRegistered(mapName: string, geoUrl: string): Promise<string[]>
       return response.json() as Promise<GeoJson>;
     })
     .then((geoJson) => {
+      // 官方 cp 多是市政府驻地、县级数据没有 cp，先换成区域内部的视觉中心再注册，
+      // 否则标签会贴边或落到色块外
+      assignLabelCenters(geoJson);
       echarts.registerMap(mapName, geoJson);
       const names = (geoJson as unknown as { features?: { properties?: { name?: string } }[] })
         .features;
-      return (names ?? [])
-        .map((feature) => feature.properties?.name ?? '')
-        .filter((name) => name.length > 0);
+      return {
+        names: (names ?? [])
+          .map((feature) => feature.properties?.name ?? '')
+          .filter((name) => name.length > 0),
+        aspect: geoVisualAspect(geoJson),
+      };
     })
     .catch((error: unknown) => {
       registry.delete(mapName);
@@ -74,6 +136,8 @@ const MapChart = memo(function MapChart({
   const [readyMap, setReadyMap] = useState<string | null>(null);
   const [failedMap, setFailedMap] = useState<string | null>(null);
   const [names, setNames] = useState<string[]>([]);
+  // 当前地图的显示宽高比：省级约 1.5，县级各不相同，据此计算画布内的地图尺寸
+  const [mapAspect, setMapAspect] = useState(1.5);
   // 实测画布尺寸：吉林是东西向长条，只有按容器实际宽高算尺寸才能真正铺满，
   // 写死百分比时要么上下留白、要么撑出画布被裁掉
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -95,9 +159,10 @@ const MapChart = memo(function MapChart({
     setReadyMap(null);
     setFailedMap(null);
     void ensureMapRegistered(mapName, geoUrl)
-      .then((featureNames) => {
+      .then(({ names: featureNames, aspect }) => {
         if (!alive) return;
         setNames(featureNames);
+        setMapAspect(aspect);
         setReadyMap(mapName);
         onRegionsLoaded?.(featureNames);
       })
@@ -115,16 +180,13 @@ const MapChart = memo(function MapChart({
     [items, names, missingNote],
   );
 
-  // ECharts 的 layoutSize 决定地图的「宽度」，高度按 aspectScale 跟随（吉林约 1.5:1）。
-  // 所以取「容器宽度」与「容器高度 × 1.5」的较小值，才能既不裁切、又填满高度。
-  // 容器够宽才显示区域名：390px 下名字会互相压住，留白比糊成一团更好
-  
-
+  // layoutSize 的单位取决于地图宽高比：≥ 1 时是宽度，< 1 时是高度（ECharts 内部规则）。
+  // 必须用当前地图的真实比例算，不能按省级地图写死，否则县级地图会撑出容器。
   const layoutSize = useMemo(() => {
     const { width, height } = canvas;
     if (width < 40 || height < 40) return '108%';
-    return Math.round(Math.min(width * 0.98, height * 1.5));
-  }, [canvas]);
+    return fitMapLayoutSize(width, height, mapAspect);
+  }, [canvas, mapAspect]);
 
   const option = useMemo(
     () => buildRegionMapOption(merged, selected, true, mapName, layoutSize),
@@ -136,7 +198,9 @@ const MapChart = memo(function MapChart({
     failedMap === mapName ? (
       <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-1 rounded-[10px] bg-soft px-6 text-center">
         <p className="text-[13.5px] text-text-body">地图边界数据加载失败</p>
-        <p className="text-[12px] text-text-faint">请确认 public/geo 下的边界文件存在，刷新后重试</p>
+        <p className="text-[12px] text-text-faint">
+          请确认 public/geo 下的边界文件存在，刷新后重试
+        </p>
       </div>
     ) : readyMap !== mapName ? (
       <div className="flex h-full min-h-[260px] items-center justify-center rounded-[10px] bg-soft">
