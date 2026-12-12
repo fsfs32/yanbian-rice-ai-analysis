@@ -37,8 +37,26 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
+def _force_utf8(stream: object) -> None:
+    """把标准输出统一成 UTF-8。
+
+    Windows 下 stdout 被重定向到文件时，默认按本地编码（cp936/GBK）写入，
+    中文日志用 UTF-8 编辑器打开就是一串乱码。日志文件必须是 UTF-8，
+    否则「一键启动.bat」写出的 logs\\backend.log 根本没法看。
+    """
+    reconfigure = getattr(stream, "reconfigure", None)
+    if not callable(reconfigure):
+        return
+    try:
+        reconfigure(encoding="utf-8", errors="replace")  # type: ignore[call-arg]
+    except (ValueError, OSError):  # 某些被包装过的流不支持重配置，忽略即可
+        return
+
+
 def setup_logging(level: int = logging.INFO) -> None:
-    """初始化根日志器：JSON 行输出到 stdout。"""
+    """初始化根日志器：JSON 行输出到 stdout（UTF-8）。"""
+    _force_utf8(sys.stdout)
+    _force_utf8(sys.stderr)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()

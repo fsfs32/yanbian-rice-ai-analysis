@@ -87,6 +87,11 @@ rem ---------- 4. 后台启动 ----------
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 echo [3/3] 后台启动服务...
 
+rem 让 Python 全程按 UTF-8 读写：否则重定向到日志文件时中文会按 GBK 写出，
+rem 用编辑器打开 logs\backend.log 就是一堆乱码
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
+
 if not defined BE_RUN (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%PYEXE%' -ArgumentList '-m uvicorn app.main:app --host 127.0.0.1 --port 8000' -WorkingDirectory '%BACKEND%' -WindowStyle Hidden -RedirectStandardOutput '%LOGDIR%\backend.log' -RedirectStandardError '%LOGDIR%\backend.err.log'"
 )
