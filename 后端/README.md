@@ -1,7 +1,7 @@
-# 延边大米 · AI 数据分析服务（后端）
+# 吉林省水稻 · AI 数据分析服务（后端）
 
-> 前端「延边大米长势与产量 AI 数据分析平台」的接入层。
-> 对外只暴露一个接口 `POST /api/ask`，承载普通问答、CSV 文件分析与流式输出。
+> 前端「吉林省水稻产量一张图」的接入层。
+> 两个接口：`POST /api/ask` 承载问答 / CSV 分析与流式输出，`GET /api/regions` 提供地图看板的只读数据（不走模型）。
 
 ## 接口
 
@@ -21,6 +21,16 @@ delta   → 正文增量（模型边生成边下发）
 result  → 完整 AskResponse（含 usage，用于成本观测）
 [DONE]  → 结束
 ```
+
+## 地图看板接口
+
+| 项 | 说明 |
+|---|---|
+| 路径 | `GET /api/regions?year=2025` |
+| 用途 | 一张图看板的只读数据，**不经过大模型**，每个数字都能追溯到统计公报 |
+| 响应 | `{ year, unit, province_yield, published_total, cities[], trend[], source, note }` |
+| 口径 | 已公布市州按产量降序给出 `rank` 与 `share_pct`；未公布项 `published=false, yield_wan_t=null` |
+| 数据源 | `app/data/jilin_rice.csv` → `services/region_data.py`，与 `query_cities` 工具同源，有单测守着一致性 |
 
 ## 技术栈
 
@@ -42,6 +52,8 @@ result  → 完整 AskResponse（含 usage，用于成本观测）
 │   ├── schemas.py           # 数据契约（前后端唯一权威定义）
 │   ├── tools.py             # Function Calling 工具注册表（5 个工具）
 │   ├── api/routes/ask.py    # POST /api/ask（JSON / SSE）
+│   ├── api/routes/regions.py# GET /api/regions（看板只读数据）
+│   ├── data/jilin_rice.csv  # 分市州产量数据（唯一来源）
 │   ├── core/                # 配置、异常与错误码、日志、请求上下文
 │   └── services/
 │       ├── agent.py         # Agent 编排：多轮工具调用 + 校验 + 兜底
