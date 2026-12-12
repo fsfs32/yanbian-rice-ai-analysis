@@ -52,11 +52,46 @@
 
 > 改版前的对话式界面保留在 `docs/screenshots/home.png` 等文件中，仅作过程留档。
 
-## 三、快速开始
+## 三、10 分钟极速复现（复现性声明）
+
+**复现性声明**：本仓库为 Public，评审可直接 clone 后复现。项目不依赖数据库、消息队列或外部地图瓦片服务；地图边界随仓库发布，业务数据集中在 `后端/app/data/jilin_rice.csv`（全省 10 年 + 九市州 90 条）。不填大模型密钥也能以**演示模式**完整走通看板与问答，演示模式输出是确定性的、可重复的。以远程 `main` 的最新提交为准，下文命令在该提交上实测通过。
+
+### 3.1 环境与依赖
+
+| 项 | 要求 | 实测环境 |
+|---|---|---|
+| 操作系统 | Windows 10/11 x64 | Windows 10.0.26200 |
+| Python | 3.10+ | 3.14.4（项目内 `.venv`） |
+| Node.js | 18+ | 24.15.0 |
+| 端口 | `8000`（后端）、`5173`（前端）空闲 | 一致 |
+| 浏览器 | Chrome / Edge（语音输入需 Chromium 内核） | Edge / Chrome |
+| 其它 | 无需数据库、Docker、GPU | — |
+
+依赖清单（完整版本以仓库文件为准）：
+
+- 后端 `后端/requirements.txt`：`fastapi`、`uvicorn[standard]`、`pydantic`、`pydantic-settings`、`httpx`、`python-dotenv`；开发测试加 `pytest`（`requirements-dev.txt`）。
+- 前端 `前端/package.json`：`react`、`react-dom`、`echarts`、`echarts-for-react`、`lucide-react`；构建与测试用 `vite`、`typescript`、`tailwindcss` v4、`vitest`、`eslint`。
+
+### 3.2 环境变量模板
+
+复制模板即可运行；`.env` 已被 `.gitignore` 排除，不会进入仓库。
+
+```powershell
+Copy-Item 后端\.env.example 后端\.env
+```
+
+| 变量 | 所在文件 | 必填 | 说明 |
+|---|---|---|---|
+| `LLM_API_KEY` | `后端/.env` | 否 | 留空 = 演示模式；填入 DeepSeek 等兼容 Key 后走真实大模型 |
+| `LLM_BASE_URL` / `LLM_MODEL` | `后端/.env` | 否 | 默认 DeepSeek；也可换 OpenAI / Moonshot / 通义千问等兼容端点 |
+| `CORS_ORIGINS` | `后端/.env` | 否 | 默认允许 `localhost:5173` 与 `127.0.0.1:5173` |
+| `VITE_API_BASE_URL` | `前端/.env` | 否 | 默认 `http://127.0.0.1:8000`，端口不变无需修改 |
+
+### 3.3 启动步骤
 
 **方式一：双击 `一键启动.bat`**（推荐给评审）
 
-脚本会自动检查端口、复制 `.env.example`、安装依赖、隐藏窗口启动前后端，并打开 <http://localhost:5173>。
+脚本会自动检查端口、复制 `.env.example`、安装依赖、隐藏窗口启动前后端，并打开 <http://localhost:5173>。首次安装依赖需要联网，网络正常时约 1—3 分钟。
 
 **方式二：手动启动**
 
@@ -75,8 +110,6 @@ npm install
 npm run dev
 ```
 
-环境要求：Python 3.10+、Node.js 18+。后端接口文档在 <http://127.0.0.1:8000/docs>。
-
 `一键启动.bat` 同时支持两个子命令（在项目根目录打开命令行执行）：
 
 ```bat
@@ -86,6 +119,19 @@ npm run dev
 ```
 
 服务在隐藏窗口运行，日志写入 `logs\backend.log` 与 `logs\frontend.log`。
+
+### 3.4 十分钟验收清单
+
+| 时间点 | 操作 | 预期结果 |
+|---|---|---|
+| 0—2 min | clone 仓库，双击 `一键启动.bat` | 依赖安装完成，浏览器打开看板 |
+| 2—4 min | 打开 <http://127.0.0.1:8000/docs> | Swagger 可见 `/api/ask`、`/api/regions`、`/api/regions/years` |
+| 4—5 min | 访问 `/api/regions/years` | 返回 `2016—2025` 十个年份，`default=2025` |
+| 5—7 min | 看板右上角切到 2018 年 | 地图与排名同步；吉林市、白山市显示斜纹「未公布」并附原因 |
+| 7—9 min | 点「查看下辖县」后继续切年份 | 县级视图同步刷新，不报错 |
+| 9—10 min | 右侧问「2016—2025 年产量趋势」 | 演示模式给出 10 年折线与结论，并标注「演示模式」 |
+
+更多故障排查见 [十一、常见问题](#十一常见问题)；测试与构建命令见 [九、测试与自检](#九测试与自检)。
 
 ## 四、系统架构
 
@@ -159,9 +205,10 @@ flowchart LR
 │   ├── app/schemas.py            # 数据契约（前后端唯一权威）
 │   ├── app/tools.py              # Function Calling 工具注册表
 │   ├── mcp_server.py             # MCP Server（stdio）
-│   ├── tests/                    # 60 项单元测试
+│   ├── tests/                    # 62 项单元测试
 │   └── tools/                    # rag_eval（检索评测）、stream_check（流式实测）
 ├── docs/
+│   ├── ai-history/               # AI Prompt 历史快照与会话导出（比赛材料）
 │   ├── 延边大米-AI数据分析平台-技术文档.pdf
 │   └── screenshots/              # README 引用的界面截图（含改版前后）
 └── README.md
@@ -198,6 +245,11 @@ flowchart LR
 | `前端: npm run build` | 生产构建（ECharts + 地图单独分包 + 懒加载） | 通过 |
 | `后端: tools/rag_eval.py` | 30 条真实问法的 Recall@1/@3 | 30/30、30/30 |
 | `后端: tools/stream_check.py` | 流式片段数与首末跨度 | 需真实密钥；演示模式会明确标注 |
+
+**AI 协作记录**
+
+- [Prompt 历史快照（3 个核心迭代）](docs/ai-history/Prompt历史快照.md)：用户原始 Prompt、AI 定位与修改建议、Bug 修复引导过程、对应提交。
+- [AI 会话全文导出](docs/ai-history/AI会话全文导出.md)：本次协作会话的完整可见对话（68 条消息）。
 
 ## 十、数据来源与口径
 
