@@ -61,9 +61,9 @@ export default function TopBar({ onNewChat, latencyMs, usage }: TopBarProps) {
           </span>
         )}
         <span className="text-[16.5px] font-semibold tracking-tight text-text-primary">
-          延边大米 · 长势与产量
+          吉林省水稻 · 产量一张图
         </span>
-        <span className="hidden text-[13px] text-text-muted sm:inline">AI 分析</span>
+        <span className="hidden text-[13px] text-text-muted sm:inline">数据可视化 + AI 问答</span>
       </div>
 
       <div className="flex items-center gap-3">

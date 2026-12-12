@@ -16,7 +16,7 @@ export default defineConfig({
         },
       },
     },
-    // 图表库未压缩体积超过默认 500 KB 告警线，这里调高避免无意义告警
-    chunkSizeWarningLimit: 620,
+    // 图表库 + 地图模块合并后未压缩体积超过默认 500 KB 告警线，这里调高避免无意义告警
+    chunkSizeWarningLimit: 700,
   },
 });

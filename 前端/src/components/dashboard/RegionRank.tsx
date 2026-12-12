@@ -1,0 +1,70 @@
+// 市州排名（展示组件）：横向条形 + 名次，点击与地图联动
+// 未公布项排在最后且不显示名次，避免「0 万吨第 9 名」这类误导
+import type { RankRow } from '../../utils/regionInsight';
+import { formatShare, formatWan } from '../../utils/regionInsight';
+
+interface RegionRankProps {
+  rows: RankRow[];
+  selected: string | null;
+  onSelect: (name: string) => void;
+  unit: string;
+}
+
+export default function RegionRank({ rows, selected, onSelect, unit }: RegionRankProps) {
+  return (
+    <div className="flex flex-col rounded-[12px] border border-border bg-surface">
+      <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
+        <h2 className="text-[13px] font-medium text-text-primary">市州排名</h2>
+        <span className="text-[11.5px] text-text-faint">单位：{unit}</span>
+      </div>
+
+      <ul className="px-2 py-1.5">
+        {rows.map((row) => {
+          const active = row.name === selected;
+          return (
+            <li key={row.name}>
+              <button
+                type="button"
+                onClick={() => onSelect(row.name)}
+                aria-pressed={active}
+                className={`w-full rounded-[8px] px-2 py-1 text-left transition-colors duration-150 ${
+                  active ? 'bg-primary-soft' : 'hover:bg-soft'
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="flex min-w-0 items-baseline gap-1.5">
+                    <span className="w-[18px] shrink-0 text-[11px] tabular-nums text-text-faint">
+                      {row.rank ?? '—'}
+                    </span>
+                    <span
+                      className={`truncate text-[12.5px] ${
+                        active ? 'font-medium text-text-primary' : 'text-text-body'
+                      }`}
+                    >
+                      {row.name}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[12px] tabular-nums text-text-body">
+                    {formatWan(row.value)}
+                  </span>
+                </div>
+
+                <div className="mt-0.5 flex items-center gap-2 pl-[26px]">
+                  <span className="h-1 flex-1 overflow-hidden rounded-full bg-soft">
+                    <span
+                      className="block h-full rounded-full bg-primary"
+                      style={{ width: `${row.published ? Math.max(row.barPct, 2) : 0}%` }}
+                    />
+                  </span>
+                  <span className="w-[38px] shrink-0 text-right text-[11px] tabular-nums text-text-faint">
+                    {formatShare(row.share)}
+                  </span>
+                </div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

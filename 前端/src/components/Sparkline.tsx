@@ -3,6 +3,8 @@
 
 interface SparklineProps {
   values: number[];
+  /** 覆盖默认尺寸：卡片里需要更矮时传入，如 "h-6 w-20 text-primary" */
+  className?: string;
 }
 
 /** 画布逻辑宽高，配合 preserveAspectRatio="none" 自适应容器宽度 */
@@ -10,7 +12,7 @@ const VIEW_WIDTH = 100;
 const VIEW_HEIGHT = 34;
 const PADDING = 3;
 
-export default function Sparkline({ values }: SparklineProps) {
+export default function Sparkline({ values, className }: SparklineProps) {
   if (values.length < 2) return null;
 
   const min = Math.min(...values);
@@ -30,7 +32,7 @@ export default function Sparkline({ values }: SparklineProps) {
     <svg
       viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
       preserveAspectRatio="none"
-      className="mt-2 h-9 w-full text-primary"
+      className={className ?? 'mt-2 h-9 w-full text-primary'}
       role="img"
       aria-label={`趋势迷你图，共 ${values.length} 个数据点`}
     >

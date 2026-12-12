@@ -133,3 +133,36 @@ export interface HistoryEntry {
   question: string;
   time: number;
 }
+
+/** 地图看板：单个市州的产量条目（与后端 RegionYieldItem 一一对应） */
+export interface RegionYieldItem {
+  name: string;
+  /** 行政全称，用于匹配地图边界（延边朝鲜族自治州） */
+  official_name: string;
+  code: string;
+  /** 产量（万吨）；null 表示官方未公布，图表必须显示「未公布」而不是 0 */
+  yield_wan_t: number | null;
+  published: boolean;
+  rank: number | null;
+  share_pct: number | null;
+  note: string;
+}
+
+/** 重点案例（延边州）逐年产量点 */
+export interface RegionTrendPoint {
+  year: number;
+  yield_wan_t: number;
+}
+
+/** GET /api/regions 的响应：地图看板数据（不经过大模型） */
+export interface RegionsResponse {
+  year: number;
+  unit: string;
+  province_yield: number | null;
+  published_total: number;
+  cities: RegionYieldItem[];
+  trend_region: string;
+  trend: RegionTrendPoint[];
+  source: string;
+  note: string;
+}

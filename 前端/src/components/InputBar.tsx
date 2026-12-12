@@ -11,12 +11,14 @@ interface InputBarProps {
   onSend: SendQuestion;
   onStop: () => void;
   onIngest: (input: { fileName: string; headers: string[]; rows: string[][] }) => void;
+  /** 侧栏里的紧凑形态：字号与内边距收一档，避免 380px 宽度里被撑开 */
+  compact?: boolean;
 }
 
 /** 与后端 AskRequest.question 的 max_length 保持一致，避免提交后才被 422 打回 */
 const MAX_QUESTION_LENGTH = 500;
 
-export default function InputBar({ isLoading, onSend, onStop, onIngest }: InputBarProps) {
+export default function InputBar({ isLoading, onSend, onStop, onIngest, compact = false }: InputBarProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -54,6 +56,8 @@ export default function InputBar({ isLoading, onSend, onStop, onIngest }: InputB
     onIngest(result.data);
   };
 
+  const iconBtn = compact ? 'h-8 w-8' : 'h-10 w-10';
+
   return (
     <div className="rounded-[20px] border border-border bg-surface shadow-float transition-colors duration-200 focus-within:border-border-strong">
       <textarea
@@ -62,18 +66,22 @@ export default function InputBar({ isLoading, onSend, onStop, onIngest }: InputB
         maxLength={MAX_QUESTION_LENGTH}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
-        aria-label="输入关于延边水稻的问题"
-        placeholder="问一个关于产量的问题，或上传 CSV 让我分析…"
-        className="max-h-44 w-full resize-none overflow-hidden border-none bg-transparent px-4.5 pb-1.5 pt-4 text-[16.5px] leading-[1.65] text-text-primary placeholder:text-text-faint focus:outline-none"
+        aria-label="输入关于水稻产量或农技的问题"
+        placeholder={compact ? '问一句，或上传 CSV…' : '问一个关于产量的问题，或上传 CSV 让我分析…'}
+        className={`max-h-44 w-full resize-none overflow-hidden border-none bg-transparent focus:outline-none ${
+          compact
+            ? 'px-3.5 pb-1 pt-2.5 text-[13.5px] leading-[1.5]'
+            : 'px-4.5 pb-1.5 pt-4 text-[16.5px] leading-[1.65]'
+        } text-text-primary placeholder:text-text-faint`}
       />
-      <div className="flex items-center justify-between px-3 pb-3">
+      <div className={`flex items-center justify-between ${compact ? 'px-2 pb-2' : 'px-3 pb-3'}`}>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
             aria-label="上传 CSV 文件"
             title="上传 CSV"
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary"
+            className={`flex ${iconBtn} items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary`}
           >
             <Paperclip size={18} aria-hidden="true" />
           </button>
@@ -95,7 +103,7 @@ export default function InputBar({ isLoading, onSend, onStop, onIngest }: InputB
             onClick={onStop}
             aria-label="停止生成"
             title="停止生成"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:bg-soft"
+            className={`flex ${iconBtn} items-center justify-center rounded-lg border border-border text-text-muted transition-colors duration-150 hover:bg-soft`}
           >
             <Square size={14} fill="currentColor" aria-hidden="true" />
           </button>
@@ -107,7 +115,7 @@ export default function InputBar({ isLoading, onSend, onStop, onIngest }: InputB
               onClick={submit}
               disabled={!value.trim()}
               aria-label="发送问题"
-              className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-white transition-all duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-soft disabled:text-text-faint"
+              className={`flex ${iconBtn} items-center justify-center rounded-lg bg-primary text-white transition-all duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-soft disabled:text-text-faint`}
             >
               <ArrowUp size={18} aria-hidden="true" />
             </button>
