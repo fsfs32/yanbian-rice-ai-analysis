@@ -127,8 +127,8 @@ export default function AssistantRail({
                 <p className="text-[11.5px] font-medium text-text-body">口径与来源</p>
                 <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-text-faint">
                   <li>产量：各市州《2025 年国民经济和社会发展统计公报》</li>
-                  <li>全省 682.65 万吨，含白山等未单列部分</li>
-                  <li>八市州合计 661.31 万吨，白山市标注「未公布」</li>
+                  <li>全省 682.65 万吨，已公布 7 市州合计 639.46 万吨</li>
+                  <li>白山市未单列稻谷、延边州数据待补，均标「未公布」</li>
                 </ul>
               </div>
             </div>

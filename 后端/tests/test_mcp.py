@@ -34,7 +34,8 @@ def test_tools_list_exposes_all_four_tools() -> None:
         assert tool["inputSchema"]["type"] == "object"
 
 
-def test_tools_call_query_yield_returns_rows() -> None:
+def test_tools_call_query_yield_returns_explicit_empty_state() -> None:
+    """延边逐年序列已清空：MCP 链路也必须返回「空 + 原因」，不能返回假数据。"""
     response = mcp.handle_request(
         {
             "jsonrpc": "2.0",
@@ -46,7 +47,23 @@ def test_tools_call_query_yield_returns_rows() -> None:
 
     content = response["result"]["content"][0]["text"]
     assert response["result"]["isError"] is False
-    assert "2021" in content and "25.22" in content
+    assert '"rows": []' in content
+    assert "待补入 CSV" in content
+
+
+def test_tools_call_query_cities_returns_real_numbers() -> None:
+    response = mcp.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {"name": "query_cities", "arguments": {"year": 2025}},
+        }
+    )
+
+    content = response["result"]["content"][0]["text"]
+    assert response["result"]["isError"] is False
+    assert "白城市" in content and "189.18" in content
 
 
 def test_tools_call_unknown_tool_returns_protocol_error() -> None:

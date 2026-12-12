@@ -8,7 +8,8 @@
   调用方必须显式处理，避免用 0 或估算值把图表填满。
 
 数据替换方式：改这张 CSV 即可，字段保持 `level / region_code / region_name /
-short_name / year / yield_wan_t / note`。新增年份就追加行，无需改代码。
+short_name / year / yield_wan_t / note`。新增年份、补某个市州的逐年序列，
+都只是追加行，无需改代码。
 """
 from __future__ import annotations
 
@@ -21,18 +22,51 @@ from pathlib import Path
 # 白山市只公布谷物合计，未单列稻谷，故 yield 为空，不参与排名与合计。
 SOURCE = "吉林省统计局：各市州《2025年国民经济和社会发展统计公报》"
 
-# 八市州合计与全省口径的差额（白山等未单列部分），页面上必须显式说明
+# 全省口径与「已公布市州合计」的差额，页面上必须显式说明来源
 PROVINCE_NOTE = (
-    "全省产量为省统计局口径；白山市公报只公布谷物合计（24.94 万吨），未单列稻谷，"
-    "因此地图上标为「未公布」，不计入八市州合计。"
+    "全省产量为省统计局口径；白山市公报只公布谷物合计（24.94 万吨）、未单列稻谷，"
+    "延边州逐年数据待补入 CSV，因此这两地在地图上标为「未公布」，不计入已公布合计。"
 )
 
 _DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "jilin_rice.csv"
 
+# 未补数据的市州统一用这句话，避免每个地方各编一句
+MISSING_NOTE = "该市数据尚未补入 CSV，暂标为未公布"
+
+# 延边州行政区划代码：逐年序列（2016—2025）补入 CSV 后，趋势问答会自动恢复
+YANBIAN_CODE = "222400"
+
+
+@dataclass(frozen=True)
+class CitySpec:
+    """吉林省九市州的固定名录。
+
+    名录写在代码里、数据写在 CSV 里：一个市州「还没补数据」和「不是吉林省的市」
+    是两件事，必须分得开 —— 地图要按名录把九个市州都画出来，没数据的标「未公布」，
+    不能因为它没有行就从地图上消失。
+    """
+
+    code: str
+    name: str
+    short_name: str
+
+
+JILIN_CITIES: tuple[CitySpec, ...] = (
+    CitySpec("220100", "长春市", "长春市"),
+    CitySpec("220200", "吉林市", "吉林市"),
+    CitySpec("220300", "四平市", "四平市"),
+    CitySpec("220400", "辽源市", "辽源市"),
+    CitySpec("220500", "通化市", "通化市"),
+    CitySpec("220600", "白山市", "白山市"),
+    CitySpec("220700", "松原市", "松原市"),
+    CitySpec("220800", "白城市", "白城市"),
+    CitySpec("222400", "延边朝鲜族自治州", "延边州"),
+)
+
 
 @dataclass(frozen=True)
 class RegionYield:
-    """一条分地区产量记录；``yield_wan_t`` 为 None 表示官方未公布。"""
+    """一条分地区产量记录；``yield_wan_t`` 为 None 表示官方未公布或数据待补。"""
 
     level: str
     code: str
@@ -44,7 +78,7 @@ class RegionYield:
 
     @property
     def published(self) -> bool:
-        """是否已公布产量（False 时图表必须显示为「未公布」而不是 0）。"""
+        """是否有可用产量（False 时图表必须显示为「未公布」而不是 0）。"""
         return self.yield_wan_t is not None
 
 
@@ -87,8 +121,44 @@ def province_yield(year: int) -> float | None:
 
 
 def city_yields(year: int) -> list[RegionYield]:
-    """按市州返回指定年份的记录，含未公布项，顺序与 CSV 一致。"""
-    return [row for row in load_regions() if row.level == "city" and row.year == year]
+    """按九市州名录返回指定年份的记录。
+
+    名录里有、CSV 里没有的市州会补成 ``yield_wan_t=None`` 的记录，
+    保证地图上九个市州都在、缺数据的那块显示「未公布」。
+    """
+    rows = {
+        (row.code, row.year): row
+        for row in load_regions()
+        if row.level == "city"
+    }
+    result: list[RegionYield] = []
+    for spec in JILIN_CITIES:
+        row = rows.get((spec.code, year))
+        if row is None:
+            result.append(
+                RegionYield(
+                    level="city",
+                    code=spec.code,
+                    name=spec.name,
+                    short_name=spec.short_name,
+                    year=year,
+                    yield_wan_t=None,
+                    note=MISSING_NOTE,
+                )
+            )
+        else:
+            result.append(row)
+    return result
+
+
+def series(code: str) -> list[RegionYield]:
+    """某个市州的逐年序列（只取有数值的年份，按年份升序）。"""
+    rows = [
+        row
+        for row in load_regions()
+        if row.level == "city" and row.code == code and row.yield_wan_t is not None
+    ]
+    return sorted(rows, key=lambda row: row.year)
 
 
 def available_years() -> list[int]:
@@ -97,5 +167,5 @@ def available_years() -> list[int]:
 
 
 def published_total(year: int) -> float:
-    """已公布市州的产量合计（八市州 661.31 万吨）。"""
+    """已公布市州的产量合计（延边、白山缺数据时不参与）。"""
     return round(sum(row.yield_wan_t or 0.0 for row in city_yields(year)), 2)

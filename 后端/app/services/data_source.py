@@ -16,8 +16,8 @@ from . import region_data
 # 2025 年吉林省各市州稻谷（水稻）产量，单位：万吨。
 # 数据不再硬编码在这里，统一由 app/data/jilin_rice.csv 提供（见 services/region_data.py），
 # 保证「地图」与「问答工具」读的是同一份口径。
-# 白山市的公报只公布谷物合计（24.94 万吨），未单列稻谷，故不纳入，避免用估算值充数。
-# 其余八市州合计 661.31 万吨，与全省 682.65 万吨的差额即白山等未单列部分，口径自洽。
+# 白山市未单列稻谷、延边州逐年数据待补，两者都不在字典里：
+# 地图按名录把九个市州都画出来并标「未公布」，问答工具则不把这些市州放进对比结果。
 CITY_YIELD_2025: dict[str, float] = {
     row.short_name: row.yield_wan_t
     for row in region_data.city_yields(2025)
@@ -46,41 +46,50 @@ class DataSource(ABC):
 
 
 class InMemoryRiceDataSource(DataSource):
-    """内置数据源（延边州稻谷产量 2016—2025，单位：万吨）。
+    """内置数据源：分市州产量与延边州逐年序列，全部来自 `app/data/jilin_rice.csv`。
 
-    产量数据来自延边州历年《国民经济和社会发展统计公报》（官方口径）。
-    revenue 字段为「稻谷产值估算」（亿元）= 产量 × 粳稻均价约 2.6 元/公斤；
-    官方公报无「销售额」口径，此处为估算值，已在数据来源中如实标注。
+    - 分市州：九市州 2025 年产量（白山市未单列、延边州待补 → 显示「未公布」）
+    - 逐年序列：延边州 2016—2025（补入 CSV 后自动恢复，代码无需改动）
+    - revenue 为「稻谷产值估算」= 产量 × 粳稻均价约 2.6 元/公斤（0.26 亿元/万吨），
+      官方公报无「销售额」口径，此处为估算值，已在数据来源中如实标注。
     后续接入真实数据库 / 统计局 API 时，替换本实现即可。
     """
 
-    _RICE_DATASET: list[dict[str, int | float]] = [
-        {"year": 2016, "yield": 17.40, "revenue": 4.52},
-        {"year": 2017, "yield": 19.70, "revenue": 5.12},
-        {"year": 2018, "yield": 21.91, "revenue": 5.70},
-        {"year": 2019, "yield": 24.09, "revenue": 6.26},
-        {"year": 2020, "yield": 24.22, "revenue": 6.30},
-        {"year": 2021, "yield": 25.22, "revenue": 6.56},
-        {"year": 2022, "yield": 22.78, "revenue": 5.92},
-        {"year": 2023, "yield": 22.62, "revenue": 5.88},
-        {"year": 2024, "yield": 21.93, "revenue": 5.70},
-        {"year": 2025, "yield": 21.85, "revenue": 5.68},
-    ]
+    # 粳稻均价约 2.6 元/公斤折算：1 万吨 = 0.26 亿元
+    _REVENUE_PER_WAN_T = 0.26
 
     def query_yield(self, start_year: int, end_year: int) -> dict[str, Any]:
+        """延边州逐年产量与产值估算（数据来自 CSV，未补数据时返回空并说明）。"""
         rows = [
-            row
-            for row in self._RICE_DATASET
-            if start_year <= int(row["year"]) <= end_year
+            {
+                "year": row.year,
+                "yield": row.yield_wan_t,
+                "revenue": round((row.yield_wan_t or 0.0) * self._REVENUE_PER_WAN_T, 2),
+            }
+            for row in region_data.series(region_data.YANBIAN_CODE)
+            if start_year <= row.year <= end_year
         ]
         if not rows:
-            return {"rows": [], "message": f"区间 {start_year}—{end_year} 内无数据"}
+            return {
+                "rows": [],
+                "message": (
+                    f"区间 {start_year}—{end_year} 内无数据"
+                    "（延边州逐年序列已从代码中移除，待补入 CSV）"
+                ),
+            }
         return {"rows": rows}
 
     def query_statistics(self, field: str) -> dict[str, Any]:
         if field not in {"yield", "revenue"}:
             raise ToolExecutionError(f"不支持的统计字段：{field}")
-        series = [float(row[field]) for row in self._RICE_DATASET]
+        rows = self.query_yield(2016, 2025)["rows"]
+        if not rows:
+            return {
+                "field": field,
+                "count": 0,
+                "message": "延边州逐年数据暂缺，无法计算统计指标（待补入 CSV 后恢复）",
+            }
+        series = [float(row[field]) for row in rows]
         n = len(series)
         return {
             "field": field,

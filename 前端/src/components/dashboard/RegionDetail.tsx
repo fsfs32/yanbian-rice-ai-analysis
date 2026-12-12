@@ -24,7 +24,7 @@ export default function RegionDetail({ city, gap, onAsk }: RegionDetailProps) {
     ? `${city.name} 2025 年稻谷产量 ${formatWan(city.yield_wan_t)} 万吨，占全省 ${
         city.share_pct?.toFixed(1) ?? '—'
       }%，为什么是这个水平？有哪些影响因素？`
-    : `${city.name} 为什么没有单列稻谷产量？统计口径上和其他市州有什么差别？`;
+    : `${city.name} 目前没有可用的产量数据，统计口径上是什么原因？`;
 
   return (
     <div className="rounded-[12px] border border-border bg-surface px-3.5 py-2.5">

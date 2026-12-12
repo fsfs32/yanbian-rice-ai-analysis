@@ -103,7 +103,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
           <div className="flex flex-wrap items-baseline justify-between gap-1 px-1 pb-1.5">
             <span className="text-[12.5px] text-text-muted">
               {data
-                ? `全省 ${data.province_yield?.toFixed(2) ?? '—'} 万吨 · 八市州合计 ${data.published_total.toFixed(2)} 万吨`
+                ? `全省 ${data.province_yield?.toFixed(2) ?? '—'} 万吨 · 已公布合计 ${data.published_total.toFixed(2)} 万吨`
                 : '正在读取统计数据…'}
             </span>
             <span className="text-[11px] text-text-faint">点击市州查看明细</span>
@@ -182,9 +182,9 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
           note="统计公报口径"
         />
         <KpiCell
-          label="八市州合计"
+          label="已公布合计"
           value={data?.published_total.toFixed(2) ?? '—'}
-          note="白山未单列，不计入"
+          note="白山未单列、延边待补"
         />
         <KpiCell
           label="产量最高"
@@ -194,7 +194,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
         <KpiCell
           label="延边州 · 重点案例"
           value={yanbian?.yield_wan_t?.toFixed(2) ?? '—'}
-          note={change ? `较 ${change.from} 年 ${change.delta >= 0 ? '+' : ''}${change.delta.toFixed(2)} 万吨` : '冷凉稻区'}
+          note={change ? `较 ${change.from} 年 ${change.delta >= 0 ? '+' : ''}${change.delta.toFixed(2)} 万吨` : '逐年数据待补'}
         />
       </div>
     </section>

@@ -182,6 +182,16 @@ class DemoAnswerer:
             return self._answer_cities()
 
         rows = self._data.query_yield(2016, 2025)["rows"]
+        if not rows:
+            return (
+                self._text(
+                    "延边州的逐年产量还没有补进数据表（原数据源已清理），"
+                    "所以现在给不出趋势和峰值。分市州的 2025 年数据仍可查，"
+                    "可以问「各市州产量对比」或「哪个市产量最高」。"
+                ),
+                "查询数据",
+                "查询内置数据源：延边州逐年产量（暂未补入）",
+            )
         labels = [int(row["year"]) for row in rows]
         values = [round(float(row["yield"]), 2) for row in rows]
         revenue = [round(float(row["revenue"]), 2) for row in rows]
@@ -253,6 +263,16 @@ class DemoAnswerer:
 
     def _answer_revenue(self) -> tuple[AskResponse, str, str]:
         rows = self._data.query_yield(2016, 2025)["rows"]
+        if not rows:
+            return (
+                self._text(
+                    "产值是按产量估算的（产量 × 粳稻均价约 2.6 元/公斤）。"
+                    "目前延边州逐年产量还没补进数据表，所以暂时算不出产值；"
+                    "补入之后再问就能给出 2016—2025 年的产值曲线。"
+                ),
+                "查询数据",
+                "查询内置数据源：产值估算（缺少逐年产量）",
+            )
         labels = [int(row["year"]) for row in rows]
         revenue = [round(float(row["revenue"]), 2) for row in rows]
         peak = max(revenue)
@@ -301,7 +321,8 @@ class DemoAnswerer:
         summary = (
             f"2025 年吉林省各市州稻谷产量中，{top_name}最高，为 {top_value:.2f} 万吨；"
             f"{tail}"
-            "白山市公报只公布谷物合计、未单列稻谷，因此未纳入对比。"
+            "白山市公报只公布谷物合计、未单列稻谷，延边州 2025 年数据待补，"
+            "两地均未纳入本次对比。"
         )
         response = AskResponse(
             chart_config=ChartConfig(
@@ -314,7 +335,7 @@ class DemoAnswerer:
             values=values,
             summary=summary,
             source="吉林省统计局：各市州《2025年国民经济和社会发展统计公报》",
-            followups=["2025 年延边州产量排第几", "各市州产量差距有多大", "延边州历年产量趋势"],
+            followups=["各市州产量差距有多大", "产量最高的市是哪个", "白山市为什么没有单列稻谷"],
             demo=True,
         )
         return response, "查询数据", f"查询内置数据源：2025 年 {len(cities)} 个市州产量"
