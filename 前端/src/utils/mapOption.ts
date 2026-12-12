@@ -8,6 +8,7 @@ import {
   REGION_BORDER_COLOR,
   SELECTED_COLOR,
   UNPUBLISHED_COLOR,
+  UNPUBLISHED_DECAL,
   toShortName,
 } from './mapTheme';
 
@@ -16,20 +17,24 @@ interface TooltipParam {
   value?: unknown;
 }
 
-/** 深色底（150 万吨以上）用白字，浅底用深灰字，保证九市州名字都读得清 */
+/** 只有最深一档（150 万吨以上）用白字，其余用深灰：中间档 #7ba85a 上白字对比度不够 */
 function labelColor(value: number | null): string {
-  return value !== null && value >= 100 ? '#ffffff' : '#374151';
+  return value !== null && value >= 150 ? '#ffffff' : '#2f3438';
 }
 
 /**
  * 构造吉林省分级设色地图配置。
  * - 已公布市州：按产量落进 5 级色阶（visualMap 统一着色）
- * - 未公布市州：浅灰 + 灰色描边，tooltip 明确写「未公布」
- * - 选中市州：稻田金高亮，与绿色色阶对比明显
+ * - 未公布市州：浅灰 + 45° 斜线纹理，tooltip 明确写「未公布」
+ * - 选中市州：金色描边 + 淡金晕，不覆盖填充色，避免和色阶混淆
+ *
+ * ``showLabels`` 为 false 时（窄屏）隐藏市州名 —— 390px 宽下名字会互相压住，
+ * 留白比糊成一团更好，明细仍在 tooltip 与右侧排名里。
  */
 export function buildRegionMapOption(
   cities: RegionYieldItem[],
   selected: string | null,
+  showLabels = true,
 ): EChartsOption {
   const data = cities.map((city) => {
     const shortName = toShortName(city.official_name);
@@ -40,13 +45,23 @@ export function buildRegionMapOption(
       selected: shortName === selected,
       label: { color: labelColor(value) },
       ...(value === null
-        ? { itemStyle: { areaColor: UNPUBLISHED_COLOR, borderColor: '#d8dce1' } }
+        ? {
+            itemStyle: {
+              areaColor: UNPUBLISHED_COLOR,
+              borderColor: '#d8dce1',
+              decal: UNPUBLISHED_DECAL,
+            },
+          }
         : {}),
     };
   });
 
   return {
     backgroundColor: 'transparent',
+    // 选中态换色时给一点过渡，避免颜色硬跳
+    animationDuration: 650,
+    animationDurationUpdate: 250,
+    animationEasingUpdate: 'cubicOut',
     tooltip: {
       trigger: 'item',
       backgroundColor: '#ffffff',
@@ -94,12 +109,16 @@ export function buildRegionMapOption(
         map: MAP_NAME,
         selectedMode: 'single',
         roam: false,
+        // 地图吃满画布：太小会让大片留白抢走主视觉的分量
         layoutCenter: ['50%', '50%'],
-        layoutSize: '98%',
+        layoutSize: '108%',
         aspectScale: 0.85,
+        cursor: 'pointer',
+        // 首次出现时按市州错开一点，读起来像地图"逐块点亮"，不是整块闪现
+        animationDelay: (index: number) => index * 35,
         label: {
-          show: true,
-          fontSize: 11.5,
+          show: showLabels,
+          fontSize: 12,
           formatter: (params: TooltipParam) => toShortName(params.name ?? ''),
         },
         itemStyle: {
@@ -112,8 +131,15 @@ export function buildRegionMapOption(
           itemStyle: { borderColor: '#111827', borderWidth: 1.2 },
         },
         select: {
-          label: { show: true, color: '#ffffff' },
-          itemStyle: { areaColor: SELECTED_COLOR, borderColor: '#ffffff', borderWidth: 1.5 },
+          label: { show: true, fontWeight: 500, color: '#5a3d0e' },
+          // 选中态用淡金填色 + 金色描边：明确是「被选中」，又不会和绿色色阶争解释权
+          itemStyle: {
+            areaColor: '#f3d9a4',
+            borderColor: SELECTED_COLOR,
+            borderWidth: 2,
+            shadowColor: 'rgba(217, 164, 65, 0.45)',
+            shadowBlur: 8,
+          },
         },
         data,
       },

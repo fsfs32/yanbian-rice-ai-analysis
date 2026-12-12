@@ -3,7 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { RegionsResponse, RegionYieldItem } from '../../types';
 import { fetchRegions } from '../../api/regions';
-import { MAP_LEVELS, MAP_SOURCE_NOTE, UNPUBLISHED_COLOR } from '../../utils/mapTheme';
+import { BRAND_GREEN, MAP_LEVELS, MAP_SOURCE_NOTE, UNPUBLISHED_COLOR } from '../../utils/mapTheme';
 import { buildRankRows, gapToPrevious, trendChange } from '../../utils/regionInsight';
 import RegionDetail from './RegionDetail';
 import RegionRank from './RegionRank';
@@ -72,39 +72,44 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       aria-label="吉林省水稻产量一张图"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto bg-rail p-3 md:gap-4 md:p-5"
     >
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-[19px] font-semibold tracking-tight text-text-primary">
-            吉林省水稻产量一张图
-          </h1>
-          <p className="mt-1 text-[12.5px] text-text-muted">
-            按市州分级设色 · 数字来自统计公报，点击地图可查看明细并追问
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className="h-7 w-[3px] shrink-0 rounded-full"
+            style={{ backgroundColor: BRAND_GREEN }}
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <h1 className="text-[19px] font-semibold tracking-tight text-text-primary">
+              吉林省水稻产量一张图
+            </h1>
+            <p className="mt-0.5 text-[12.5px] text-text-muted">
+              按市州分级设色 · 数字可追溯到统计公报
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-full border border-border px-2.5 py-1 text-[11.5px] text-text-faint">
-            2025 年 · 稻谷
-          </span>
-          <span className="rounded-full bg-primary-soft px-2.5 py-1 text-[11.5px] text-text-body">
-            单位：万吨
-          </span>
-          <button
-            type="button"
-            onClick={onOpenChat}
-            className="rounded-full border border-border-strong px-2.5 py-1 text-[11.5px] text-text-body transition-colors duration-150 hover:bg-soft lg:hidden"
-          >
-            打开 AI 问答
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenChat}
+          className="rounded-full border border-border-strong px-2.5 py-1 text-[11.5px] text-text-body transition-colors duration-150 hover:bg-soft lg:hidden"
+        >
+          打开 AI 问答
+        </button>
       </div>
 
       <div className="flex flex-1 flex-col gap-3 md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_268px]">
-        <div className="flex min-h-[320px] flex-col rounded-[12px] border border-border bg-surface p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-1 px-1 pb-1.5">
-            <span className="text-[12.5px] text-text-muted">
-              {data
-                ? `全省 ${data.province_yield?.toFixed(2) ?? '—'} 万吨 · 已公布合计 ${data.published_total.toFixed(2)} 万吨`
-                : '正在读取统计数据…'}
+        <div className="flex min-h-[320px] flex-col rounded-[12px] border border-border bg-surface p-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-1 pb-1">
+            <span className="text-[12px] text-text-muted">
+              <span className="text-text-faint">2025 年 · 稻谷 · 单位 万吨</span>
+              {data && (
+                <>
+                  <span className="mx-1.5 text-border-strong">|</span>
+                  全省 {data.province_yield?.toFixed(2) ?? '—'} 万吨
+                  <span className="mx-1.5 text-border-strong">|</span>
+                  已公布合计 {data.published_total.toFixed(2)} 万吨
+                </>
+              )}
             </span>
             <span className="text-[11px] text-text-faint">点击市州查看明细</span>
           </div>
@@ -168,6 +173,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
             unit={data?.unit ?? '万吨'}
           />
           <RegionDetail
+            key={selectedCity?.code ?? 'none'}
             city={selectedCity}
             gap={selected ? gapToPrevious(rows, selected) : null}
             onAsk={handleAsk}
@@ -175,16 +181,11 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <KpiCell
           label="全省产量"
           value={data?.province_yield?.toFixed(2) ?? '—'}
-          note="统计公报口径"
-        />
-        <KpiCell
-          label="已公布合计"
-          value={data?.published_total.toFixed(2) ?? '—'}
-          note="白山未单列、延边待补"
+          note="统计公报口径 · 含白山等未纳入部分"
         />
         <KpiCell
           label="产量最高"

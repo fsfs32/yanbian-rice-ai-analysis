@@ -15,32 +15,6 @@ interface MessageBubbleProps {
   onFollowup?: (question: string) => void;
 }
 
-/** AI 身份标识：黑白稻穗图标 */
-function AiBadge() {
-  return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary">
-      <svg
-        width="17"
-        height="17"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="text-white"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d="M12 21c0-5.5-2.2-9.5-4.8-12.8" />
-        <path d="M12 21c0-5.5 2.2-9.5 4.8-12.8" />
-        <path d="M7.2 8.2C5.8 6.2 5.8 3.6 7.2 2.4" />
-        <path d="M16.8 8.2c1.4-2 1.4-4.6 0-5.8" />
-      </svg>
-    </span>
-  );
-}
-
 const MessageBubble = memo(function MessageBubble({ message, onFollowup }: MessageBubbleProps) {
   if (message.role === 'user') {
     return (
@@ -61,9 +35,9 @@ const MessageBubble = memo(function MessageBubble({ message, onFollowup }: Messa
   const kpi = message.chart ? calcKpi(message.chart.labels, message.chart.values) : null;
 
   return (
-    <div className="msg-enter flex items-start gap-3">
-      <AiBadge />
-      <div className="min-w-0 flex-1">
+    <div className="msg-enter">
+      {/* 左侧细线代替头像：这条消息是「解读」而不是「聊天」，弱化对话感 */}
+      <div className="min-w-0 border-l-2 border-border-strong pl-3">
         {/* 推理过程（后端下发真实轨迹时） */}
         {message.steps && message.steps.length > 0 && (
           <ReasoningSteps steps={message.steps} />

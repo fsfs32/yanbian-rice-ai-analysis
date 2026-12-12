@@ -22,20 +22,34 @@ export interface MapLevel {
   color: string;
 }
 
-/** 5 级设色：低于 20 / 20—40 / 40—100 / 100—150 / 150 万吨以上 */
+/** 5 级设色：低于 20 / 20—40 / 40—100 / 100—150 / 150 万吨以上
+ *  最高档刻意加深，把「40—100」与「100—150」两档的差距拉开，
+ *  否则相邻两档在白底上几乎读不出区别。 */
 export const MAP_LEVELS: readonly MapLevel[] = [
   { label: '20 万吨以下', min: 0, max: 20, color: '#eef4e4' },
   { label: '20 — 40 万吨', min: 20, max: 40, color: '#d5e6bd' },
   { label: '40 — 100 万吨', min: 40, max: 100, color: '#aecd85' },
-  { label: '100 — 150 万吨', min: 100, max: 150, color: '#83ab5c' },
-  { label: '150 万吨以上', min: 150, max: 100000, color: '#5b8c3e' },
+  { label: '100 — 150 万吨', min: 100, max: 150, color: '#7ba85a' },
+  { label: '150 万吨以上', min: 150, max: 100000, color: '#4c7a32' },
 ] as const;
 
-/** 官方未公布的区域（白山市未单列稻谷）：浅灰，与「0 产量」区分开 */
+/** 官方未公布的区域：浅灰 + 斜线纹理，与「背景空白」区分开 */
 export const UNPUBLISHED_COLOR = '#eceef0';
 
-/** 选中区域：用稻田金标注，和绿色色阶形成明确对比 */
+/** 未公布区域的 45° 斜线纹理：不只靠颜色深浅，色弱用户也能分辨 */
+export const UNPUBLISHED_DECAL = {
+  symbol: 'rect',
+  dashArrayX: [1, 0],
+  dashArrayY: [2, 5],
+  rotation: -Math.PI / 4,
+  color: 'rgba(120, 124, 130, 0.28)',
+} as const;
+
+/** 选中区域：金色描边 + 淡金晕，不改填充，避免整块金色与色阶混淆 */
 export const SELECTED_COLOR = '#d9a441';
+
+/** 品牌绿：只用于极小面积的视觉锚点（如标题左侧竖条），不参与大面积填色 */
+export const BRAND_GREEN = '#5b8c3e';
 
 /** 区域描边，与画布同色，视觉上是一块块拼合的地图 */
 export const REGION_BORDER_COLOR = '#ffffff';

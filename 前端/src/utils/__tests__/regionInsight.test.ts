@@ -91,8 +91,8 @@ describe('mapTheme', () => {
     expect(levelColor(14.34)).toBe('#eef4e4');
     expect(levelColor(21.85)).toBe('#d5e6bd');
     expect(levelColor(99.5)).toBe('#aecd85');
-    expect(levelColor(141.68)).toBe('#83ab5c');
-    expect(levelColor(189.18)).toBe('#5b8c3e');
+    expect(levelColor(141.68)).toBe('#7ba85a');
+    expect(levelColor(189.18)).toBe('#4c7a32');
   });
 
   it('行政全称转成界面短名', () => {

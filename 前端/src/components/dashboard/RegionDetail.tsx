@@ -27,7 +27,7 @@ export default function RegionDetail({ city, gap, onAsk }: RegionDetailProps) {
     : `${city.name} 目前没有可用的产量数据，统计口径上是什么原因？`;
 
   return (
-    <div className="rounded-[12px] border border-border bg-surface px-3.5 py-2.5">
+    <div className="msg-enter rounded-[12px] border border-border bg-surface px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-1.5">
           <h3 className="truncate text-[14px] font-medium text-text-primary">{city.name}</h3>

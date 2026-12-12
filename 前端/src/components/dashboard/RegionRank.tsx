@@ -27,10 +27,17 @@ export default function RegionRank({ rows, selected, onSelect, unit }: RegionRan
                 type="button"
                 onClick={() => onSelect(row.name)}
                 aria-pressed={active}
-                className={`w-full rounded-[8px] px-2 py-1 text-left transition-colors duration-150 ${
+                className={`group relative w-full rounded-[8px] px-2 py-1 text-left transition-colors duration-150 ${
                   active ? 'bg-primary-soft' : 'hover:bg-soft'
                 }`}
               >
+                {/* 悬停/选中指示：左侧细竖条比整行变色更轻，也不抢数字的注意力 */}
+                <span
+                  className={`absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-primary transition-opacity duration-150 ${
+                    active ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'
+                  }`}
+                  aria-hidden="true"
+                />
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="flex min-w-0 items-baseline gap-1.5">
                     <span className="w-[18px] shrink-0 text-[11px] tabular-nums text-text-faint">

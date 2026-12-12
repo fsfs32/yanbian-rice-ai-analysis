@@ -123,14 +123,16 @@ export default function AssistantRail({
                 也可以先点地图上的市州，再问这个市的具体情况。
               </p>
 
-              <div className="mt-4 rounded-[10px] bg-soft px-3 py-2.5">
-                <p className="text-[11.5px] font-medium text-text-body">口径与来源</p>
+              <details className="mt-4 rounded-[10px] bg-soft px-3 py-2">
+                <summary className="cursor-pointer list-none text-[11.5px] text-text-muted marker:hidden">
+                  数据口径与来源
+                </summary>
                 <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-text-faint">
                   <li>产量：各市州《2025 年国民经济和社会发展统计公报》</li>
                   <li>全省 682.65 万吨，已公布 7 市州合计 639.46 万吨</li>
                   <li>白山市未单列稻谷、延边州数据待补，均标「未公布」</li>
                 </ul>
-              </div>
+              </details>
             </div>
           ) : (
             <div className="flex flex-col gap-5 px-3.5 py-4">

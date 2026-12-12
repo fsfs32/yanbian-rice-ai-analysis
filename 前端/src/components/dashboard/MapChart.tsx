@@ -44,6 +44,17 @@ interface MapChartProps {
 
 const MapChart = memo(function MapChart({ cities, selected, onSelect }: MapChartProps) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // 窄屏隐藏市州名：390px 下名字会互相压住，留白比糊成一团更好
+  const [wide, setWide] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 720,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 720px)');
+    const onChange = () => setWide(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -59,7 +70,10 @@ const MapChart = memo(function MapChart({ cities, selected, onSelect }: MapChart
     };
   }, []);
 
-  const option = useMemo(() => buildRegionMapOption(cities, selected), [cities, selected]);
+  const option = useMemo(
+    () => buildRegionMapOption(cities, selected, wide),
+    [cities, selected, wide],
+  );
 
   if (state === 'failed') {
     return (
@@ -73,7 +87,14 @@ const MapChart = memo(function MapChart({ cities, selected, onSelect }: MapChart
   if (state === 'loading') {
     return (
       <div className="flex h-full min-h-[260px] items-center justify-center rounded-[10px] bg-soft">
-        <span className="text-[13px] text-text-faint">正在加载吉林省地图…</span>
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex gap-1.5" aria-hidden="true">
+            <span className="h-2 w-8 animate-pulse rounded-full bg-border-strong" />
+            <span className="h-2 w-12 animate-pulse rounded-full bg-border-strong [animation-delay:120ms]" />
+            <span className="h-2 w-6 animate-pulse rounded-full bg-border-strong [animation-delay:240ms]" />
+          </div>
+          <span className="text-[12.5px] text-text-faint">正在加载吉林省地图…</span>
+        </div>
       </div>
     );
   }
