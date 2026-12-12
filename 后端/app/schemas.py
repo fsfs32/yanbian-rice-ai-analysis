@@ -257,6 +257,16 @@ class CountiesResponse(BaseModel):
     note: str
 
 
+class YearsResponse(BaseModel):
+    """地图看板可选择的年份（来自 CSV 中已有的分市州数据）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    years: list[int]
+    default: int | None = PydanticField(default=None, description="默认年份（最新一年）")
+    source: str
+
+
 # ---------------------------------------------------------------------------
 # SSE 事件
 # ---------------------------------------------------------------------------

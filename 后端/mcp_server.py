@@ -51,7 +51,7 @@ def tool_query_statistics(field: str = "yield") -> dict[str, Any]:
 
 
 def tool_query_cities(year: int = 2025) -> dict[str, Any]:
-    """按市州查询吉林省稻谷产量（目前仅 2025 年有官方分市数据）。"""
+    """按市州查询吉林省稻谷产量（2016—2025 年有官方分市数据）。"""
     return _datasource.query_cities(int(year))
 
 
@@ -102,13 +102,14 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "query_cities",
         "description": (
-            "查询吉林省各市州的稻谷产量对比（2025 年）。适合回答「哪个市产量最高」"
-            "「各市州对比」「某地全省排第几」这类问题。白山市公报未单列稻谷，故不包含。"
+            "查询吉林省各市州的稻谷产量对比（默认 2025 年，可指定 2016—2025 年）。"
+            "适合回答「哪个市产量最高」「各市州对比」「某地全省排第几」这类问题。"
+            "当年未公布绝对量的市州（如白山市）不包含在结果内。"
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "year": {"type": "integer", "description": "年份，目前仅 2025 年有官方分市数据"}
+                "year": {"type": "integer", "description": "年份，已收录 2016—2025 年，默认 2025"}
             },
         },
     },

@@ -169,6 +169,14 @@ export interface RegionsResponse {
   note: string;
 }
 
+/** GET /api/regions/years 的响应：地图看板可选年份 */
+export interface AvailableYearsResponse {
+  years: number[];
+  /** 默认年份（最新一年） */
+  default: number | null;
+  source: string;
+}
+
 /** GET /api/regions/counties 的响应：某个市州下辖县的下钻数据 */
 export interface CountiesResponse {
   parent_code: string;

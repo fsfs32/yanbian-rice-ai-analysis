@@ -16,8 +16,8 @@ from . import region_data
 # 2025 年吉林省各市州稻谷（水稻）产量，单位：万吨。
 # 数据不再硬编码在这里，统一由 app/data/jilin_rice.csv 提供（见 services/region_data.py），
 # 保证「地图」与「问答工具」读的是同一份口径。
-# 白山市未单列稻谷、延边州逐年数据待补，两者都不在字典里：
-# 地图按名录把九个市州都画出来并标「未公布」，问答工具则不把这些市州放进对比结果。
+# 白山市 2025 年未单列稻谷，不在字典里：
+# 地图按名录把九个市州都画出来并标「未公布」，问答工具则不把该市放进对比结果。
 CITY_YIELD_2025: dict[str, float] = {
     row.short_name: row.yield_wan_t
     for row in region_data.city_yields(2025)
@@ -38,7 +38,7 @@ class DataSource(ABC):
 
     @abstractmethod
     def query_cities(self, year: int = 2025) -> dict[str, Any]:
-        """按市州查询吉林省稻谷产量（目前仅 2025 年有官方分市数据）。"""
+        """按市州查询吉林省稻谷产量（2016—2025 年有官方分市数据）。"""
 
     @abstractmethod
     def query_region_yields(self, year: int = 2025) -> dict[str, Any]:
@@ -48,8 +48,8 @@ class DataSource(ABC):
 class InMemoryRiceDataSource(DataSource):
     """内置数据源：分市州产量与延边州逐年序列，全部来自 `app/data/jilin_rice.csv`。
 
-    - 分市州：九市州 2025 年产量（白山市未单列、延边州待补 → 显示「未公布」）
-    - 逐年序列：延边州 2016—2025（补入 CSV 后自动恢复，代码无需改动）
+    - 分市州：2016—2025 年逐年数据（当年未公布的市州 → 显示「未公布」）
+    - 逐年序列：延边州 2016—2025
     - revenue 为「稻谷产值估算」= 产量 × 粳稻均价约 2.6 元/公斤（0.26 亿元/万吨），
       官方公报无「销售额」口径，此处为估算值，已在数据来源中如实标注。
     后续接入真实数据库 / 统计局 API 时，替换本实现即可。
@@ -73,8 +73,8 @@ class InMemoryRiceDataSource(DataSource):
             return {
                 "rows": [],
                 "message": (
-                    f"区间 {start_year}—{end_year} 内无数据"
-                    "（延边州逐年序列已从代码中移除，待补入 CSV）"
+                    f"区间 {start_year}—{end_year} 内无延边州产量数据"
+                    f"（已收录 {region_data.available_years()[0]}—{region_data.available_years()[-1]} 年）"
                 ),
             }
         return {"rows": rows}
@@ -87,7 +87,7 @@ class InMemoryRiceDataSource(DataSource):
             return {
                 "field": field,
                 "count": 0,
-                "message": "延边州逐年数据暂缺，无法计算统计指标（待补入 CSV 后恢复）",
+                "message": "区间内无延边州逐年数据，无法计算统计指标",
             }
         series = [float(row[field]) for row in rows]
         n = len(series)
@@ -119,12 +119,13 @@ class InMemoryRiceDataSource(DataSource):
         """
         year = int(year)
         if year not in region_data.available_years():
+            years = region_data.available_years()
             return {
                 "year": year,
                 "unit": "万吨",
                 "cities": [],
                 "province": None,
-                "note": "分市州数据目前只收录 2025 年，其它年份没有官方公布的分市产量",
+                "note": f"分市州数据已收录 {years[0]}—{years[-1]} 年，该年份没有官方公布的分市产量",
                 "source": region_data.SOURCE,
             }
 

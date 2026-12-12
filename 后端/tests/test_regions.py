@@ -23,7 +23,7 @@ def test_regions_returns_all_nine_cities_with_unpublished_ones() -> None:
     assert body["province_yield"] == 682.65
     assert len(body["cities"]) == 9
 
-    # 白山市：官方未单列稻谷
+    # 白山市 2025 年公报只公布谷物合计，未单列稻谷
     baishan = next(item for item in body["cities"] if item["name"] == "白山市")
     assert baishan["published"] is False
     assert baishan["yield_wan_t"] is None
@@ -31,42 +31,70 @@ def test_regions_returns_all_nine_cities_with_unpublished_ones() -> None:
     assert baishan["share_pct"] is None
     assert "未单列稻谷" in baishan["note"]
 
-    # 延边州：原数据源已清理，等补入 CSV，名录里仍在、地图上仍要画出来
+    # 延边州已有 2016—2025 年官方数据，必须正常上榜
     yanbian = next(item for item in body["cities"] if item["name"] == "延边州")
-    assert yanbian["published"] is False
-    assert yanbian["yield_wan_t"] is None
+    assert yanbian["published"] is True
+    assert yanbian["yield_wan_t"] == 21.85
     assert yanbian["official_name"] == "延边朝鲜族自治州"
-    assert "尚未补入" in yanbian["note"]
 
 
 def test_regions_rank_and_share_follow_the_published_order() -> None:
     body = client.get("/api/regions").json()
     published = [item for item in body["cities"] if item["published"]]
 
-    assert len(published) == 7
-    assert [item["rank"] for item in published] == list(range(1, 8))
+    assert len(published) == 8
+    assert [item["rank"] for item in published] == list(range(1, 9))
     assert published[0]["name"] == "白城市"
     assert published[0]["yield_wan_t"] == 189.18
     assert published[0]["share_pct"] == 27.71
-    # 已公布市州的占比之和 = 639.46 / 682.65
-    assert round(sum(item["share_pct"] or 0.0 for item in published), 1) == 93.7
+    assert published[-1]["name"] == "辽源市"
+    # 已公布市州的占比之和 = 661.31 / 682.65
+    assert round(sum(item["share_pct"] or 0.0 for item in published), 1) == 96.9
 
 
-def test_regions_trend_is_empty_until_yanbian_series_is_added() -> None:
+def test_regions_trend_covers_ten_years_of_yanbian_series() -> None:
     body = client.get("/api/regions").json()
 
     assert body["trend_region"] == "延边州"
-    # 逐年序列已从代码里删除，CSV 里也还没有延边行 —— 必须返回空，不能编造
-    assert body["trend"] == []
-    assert body["published_total"] == 639.46
+    assert [point["year"] for point in body["trend"]] == list(range(2016, 2026))
+    assert body["trend"][0]["yield_wan_t"] == 17.4
+    assert body["trend"][-1]["yield_wan_t"] == 21.85
+    assert body["published_total"] == 661.31
 
 
-def test_regions_without_published_data_returns_empty_cities() -> None:
-    body = client.get("/api/regions", params={"year": 2020}).json()
+def test_regions_returns_historical_years_with_their_own_unpublished_cells() -> None:
+    body = client.get("/api/regions", params={"year": 2018}).json()
 
-    assert body["cities"] == []
-    assert body["province_yield"] is None
-    assert "只收录 2025 年" in body["note"]
+    assert body["year"] == 2018
+    assert body["province_yield"] == 646.32
+    published = {item["name"]: item["yield_wan_t"] for item in body["cities"] if item["published"]}
+    unpublished = {item["name"] for item in body["cities"] if not item["published"]}
+    assert published["长春市"] == 142.10
+    assert unpublished == {"吉林市", "白山市"}
+    assert body["published_total"] == 546.99
+
+    # 2019 年通化公报数据自相矛盾，未采信，同样标为「未公布」
+    body_2019 = client.get("/api/regions", params={"year": 2019}).json()
+    tonghua = next(item for item in body_2019["cities"] if item["name"] == "通化市")
+    assert tonghua["published"] is False
+    assert "未采信" in tonghua["note"]
+
+    # 2020 年九个市州全部有值
+    body_2020 = client.get("/api/regions", params={"year": 2020}).json()
+    assert all(item["published"] for item in body_2020["cities"])
+    assert body_2020["published_total"] == 645.01
+
+
+def test_regions_years_endpoint_lists_available_range() -> None:
+    body = client.get("/api/regions/years").json()
+
+    assert body["years"] == list(range(2016, 2026))
+    assert body["default"] == 2025
+    assert "统计公报" in body["source"]
+
+
+def test_regions_rejects_years_outside_the_dataset() -> None:
+    assert client.get("/api/regions", params={"year": 2015}).status_code == 422
 
 
 def test_map_and_tool_share_the_same_numbers() -> None:
@@ -85,10 +113,9 @@ def test_region_csv_is_single_source_of_truth() -> None:
     rows = region_data.load_regions()
 
     assert {row.level for row in rows} == {"province", "city"}
-    assert region_data.available_years() == [2025]
-    assert region_data.published_total(2025) == 639.46
-    # 延边逐年序列目前为空：补入 CSV 后这里的断言应随之改成 10 条
-    assert region_data.series(region_data.YANBIAN_CODE) == []
+    assert region_data.available_years() == list(range(2016, 2026))
+    assert region_data.published_total(2025) == 661.31
+    assert len(region_data.series(region_data.YANBIAN_CODE)) == 10
 
 
 def test_city_registry_covers_nine_regions() -> None:

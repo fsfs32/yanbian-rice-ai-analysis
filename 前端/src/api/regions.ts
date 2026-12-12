@@ -1,6 +1,6 @@
 // 地图看板数据请求：/api/regions 与 /api/regions/counties
 // 与 askApi 一样只做「发请求 + 错误归一化」，不做任何业务计算
-import type { CountiesResponse, RegionsResponse } from '../types';
+import type { AvailableYearsResponse, CountiesResponse, RegionsResponse } from '../types';
 import { HttpError, NetworkError, TimeoutError } from '../utils/normalizeError';
 
 const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
@@ -28,6 +28,11 @@ async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     clearTimeout(timeoutId);
     signal?.removeEventListener('abort', onExternalAbort);
   }
+}
+
+/** 可选年份列表（来自后端 CSV 中已录入的年份） */
+export function fetchAvailableYears(signal?: AbortSignal): Promise<AvailableYearsResponse> {
+  return requestJson<AvailableYearsResponse>('/api/regions/years', signal);
 }
 
 /** 市州看板数据（产量、排名、占比与延边州趋势） */

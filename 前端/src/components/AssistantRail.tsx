@@ -128,9 +128,9 @@ export default function AssistantRail({
                   数据口径与来源
                 </summary>
                 <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-text-faint">
-                  <li>产量：各市州《2025 年国民经济和社会发展统计公报》</li>
-                  <li>全省 682.65 万吨，已公布 7 市州合计 639.46 万吨</li>
-                  <li>白山市未单列稻谷、延边州数据待补，均标「未公布」</li>
+                  <li>产量：各市州《国民经济和社会发展统计公报》（2016—2025 年）</li>
+                  <li>年份可在看板右上角切换；当年未公布绝对量的市州标「未公布」</li>
+                  <li>全省口径与分市州合计存在差额，主要来自省直管县梅河口市未计入各市州公报</li>
                 </ul>
               </details>
             </div>

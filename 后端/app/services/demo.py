@@ -185,12 +185,11 @@ class DemoAnswerer:
         if not rows:
             return (
                 self._text(
-                    "延边州的逐年产量还没有补进数据表（原数据源已清理），"
-                    "所以现在给不出趋势和峰值。分市州的 2025 年数据仍可查，"
-                    "可以问「各市州产量对比」或「哪个市产量最高」。"
+                    "2016—2025 年的延边州产量数据尚未录入，所以现在给不出趋势和峰值。"
+                    "分市州数据同样来自统计公报，可以问「各市州产量对比」或「哪个市产量最高」。"
                 ),
                 "查询数据",
-                "查询内置数据源：延边州逐年产量（暂未补入）",
+                "查询内置数据源：延边州逐年产量（无数据）",
             )
         labels = [int(row["year"]) for row in rows]
         values = [round(float(row["yield"]), 2) for row in rows]
@@ -305,7 +304,7 @@ class DemoAnswerer:
         values = [round(float(item["yield"]), 2) for item in cities]
         if not cities:
             return (
-                self._text("分市州数据目前只收录 2025 年，其它年份没有官方公布的分市产量。"),
+                self._text("该年份暂无官方公布的分市州产量数据（已收录 2016—2025 年）。"),
                 "查询数据",
                 "查询内置数据源：分市州产量（无数据）",
             )
@@ -321,8 +320,7 @@ class DemoAnswerer:
         summary = (
             f"2025 年吉林省各市州稻谷产量中，{top_name}最高，为 {top_value:.2f} 万吨；"
             f"{tail}"
-            "白山市公报只公布谷物合计、未单列稻谷，延边州 2025 年数据待补，"
-            "两地均未纳入本次对比。"
+            "白山市公报只公布谷物合计、未单列稻谷，未纳入本次对比。"
         )
         response = AskResponse(
             chart_config=ChartConfig(
@@ -334,7 +332,7 @@ class DemoAnswerer:
             labels=labels,
             values=values,
             summary=summary,
-            source="吉林省统计局：各市州《2025年国民经济和社会发展统计公报》",
+            source="吉林省统计局：各市州《国民经济和社会发展统计公报》（2025 年）",
             followups=["各市州产量差距有多大", "产量最高的市是哪个", "白山市为什么没有单列稻谷"],
             demo=True,
         )

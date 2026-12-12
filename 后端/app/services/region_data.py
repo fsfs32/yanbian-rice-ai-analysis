@@ -20,21 +20,22 @@ from functools import lru_cache
 from pathlib import Path
 
 # 数据来源：各市州《国民经济和社会发展统计公报》，全省产量取省统计局口径。
-# 白山市只公布谷物合计，未单列稻谷，故 yield 为空，不参与排名与合计。
-SOURCE = "吉林省统计局：各市州《2025年国民经济和社会发展统计公报》"
+# 白山市 2025 年只公布谷物合计，未单列稻谷，故 yield 为空，不参与排名与合计。
+SOURCE = "吉林省统计局：各市州《国民经济和社会发展统计公报》（2016—2025 年）"
 
 # 全省口径与「已公布市州合计」的差额，页面上必须显式说明来源
 PROVINCE_NOTE = (
-    "全省产量为省统计局口径；白山市公报只公布谷物合计（24.94 万吨）、未单列稻谷，"
-    "延边州逐年数据待补入 CSV，因此这两地在地图上标为「未公布」，不计入已公布合计。"
+    "全省产量为省统计局口径；分市州合计与全省存在差额，主要来自省直管县梅河口市"
+    "未计入各市州公报，以及 2020 年公主岭市由四平市划归长春市等统计口径调整。"
+    "当年公报未公布绝对量的市州标为「未公布」，不计入已公布合计。"
 )
 
 _DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "jilin_rice.csv"
 
-# 未补数据的市州统一用这句话，避免每个地方各编一句
-MISSING_NOTE = "该市数据尚未补入 CSV，暂标为未公布"
+# 名录里有、但该年份 CSV 没有对应行的市州统一用这句话
+MISSING_NOTE = "该年份暂无官方公布的产量数据"
 
-# 延边州行政区划代码：逐年序列（2016—2025）补入 CSV 后，趋势问答会自动恢复
+# 延边州行政区划代码：逐年序列直接来自 CSV（2016—2025）
 YANBIAN_CODE = "222400"
 
 # 目前提供县级边界、可下钻的市州（前端 public/geo/counties_<code>.json 有边界才列在这里）
@@ -189,10 +190,10 @@ def counties(parent_code: str, year: int) -> list[RegionYield]:
 
 
 def available_years() -> list[int]:
-    """已有分市州数据的年份（目前仅 2025 年）。"""
+    """已有分市州数据的年份（2016—2025），供前端年份选择器使用。"""
     return sorted({row.year for row in load_regions() if row.level == "city"})
 
 
 def published_total(year: int) -> float:
-    """已公布市州的产量合计（延边、白山缺数据时不参与）。"""
+    """已公布市州的产量合计（当年未公布绝对量的市州不参与）。"""
     return round(sum(row.yield_wan_t or 0.0 for row in city_yields(year)), 2)

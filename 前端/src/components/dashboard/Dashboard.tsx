@@ -8,7 +8,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import type { CountiesResponse, RegionsResponse, RegionYieldItem } from '../../types';
-import { fetchCounties, fetchRegions } from '../../api/regions';
+import { fetchAvailableYears, fetchCounties, fetchRegions } from '../../api/regions';
 import {
   BRAND_GREEN,
   COUNTY_MAP_SOURCE_NOTE,
@@ -20,15 +20,16 @@ import {
   countyGeoUrl,
   countyMapName,
 } from '../../utils/mapTheme';
-import { buildRankRows, gapToPrevious, mergeRegionItems, trendChange } from '../../utils/regionInsight';
+import { buildRankRows, gapToPrevious, mergeRegionItems } from '../../utils/regionInsight';
 import RegionDetail from './RegionDetail';
 import RegionRank from './RegionRank';
 
 // 地图模块会把 ECharts 一起拉进来（约 600 KB），懒加载让外壳先出、地图后到
 const MapChart = lazy(() => import('./MapChart'));
 
-const YEAR = 2025;
-const PROVINCE_MISSING_NOTE = '该市数据尚未补入 CSV，暂标为未公布';
+// 后端不可用时的兜底年份：与后端默认年份保持一致
+const FALLBACK_YEAR = 2025;
+const PROVINCE_MISSING_NOTE = '该年份暂无官方公布的产量数据';
 const COUNTY_MISSING_NOTE = '县级产量尚未录入';
 
 interface DrillTarget {
@@ -46,6 +47,8 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
   const [data, setData] = useState<RegionsResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [years, setYears] = useState<number[]>([]);
+  const [year, setYear] = useState<number | null>(null);
 
   // 下钻状态：null = 省级视图
   const [drill, setDrill] = useState<DrillTarget | null>(null);
@@ -53,11 +56,33 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
   const [countyFailed, setCountyFailed] = useState(false);
   const [countyNames, setCountyNames] = useState<string[]>([]);
 
+  // 年份列表来自后端 CSV，新增年份后无需改前端
   useEffect(() => {
     const controller = new AbortController();
     let alive = true;
 
-    void fetchRegions(YEAR, controller.signal)
+    void fetchAvailableYears(controller.signal)
+      .then((payload) => {
+        if (!alive) return;
+        setYears(payload.years);
+        setYear(payload.default ?? payload.years[payload.years.length - 1] ?? FALLBACK_YEAR);
+      })
+      .catch(() => {
+        if (alive) setYear(FALLBACK_YEAR);
+      });
+
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (year === null) return;
+    const controller = new AbortController();
+    let alive = true;
+
+    void fetchRegions(year, controller.signal)
       .then((payload) => {
         if (!alive) return;
         setData(payload);
@@ -71,18 +96,18 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       alive = false;
       controller.abort();
     };
-  }, []);
+  }, [year]);
 
-  // 进入/退出县级视图时拉取该市下辖县的数据（目前为空，界面会显示「待录入」）
+  // 进入/退出县级视图或切换年份时，拉取该市下辖县的数据（目前为空，界面会显示「待录入」）
   useEffect(() => {
     setCounty(null);
     setCountyFailed(false);
     setCountyNames([]);
-    if (!drill) return;
+    if (!drill || year === null) return;
 
     const controller = new AbortController();
     let alive = true;
-    void fetchCounties(drill.code, YEAR, controller.signal)
+    void fetchCounties(drill.code, year, controller.signal)
       .then((payload) => {
         if (alive) setCounty(payload);
       })
@@ -94,7 +119,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       alive = false;
       controller.abort();
     };
-  }, [drill]);
+  }, [drill, year]);
 
   const provinceItems = useMemo<RegionYieldItem[]>(() => data?.cities ?? [], [data]);
   const countyItems = useMemo(
@@ -139,7 +164,14 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
     setSelected(null);
   }, []);
 
-  const change = useMemo(() => trendChange(data?.trend ?? []), [data]);
+  // 延边 KPI 的变化量跟随所选年份：基准固定为序列首年（2016），避免切年后注脚与数值对不上
+  const yanbianChange = useMemo(() => {
+    const trend = data?.trend ?? [];
+    const base = trend[0];
+    const current = trend.find((point) => point.year === year);
+    if (!base || !current || current.year === base.year) return null;
+    return { from: base.year, delta: current.yield_wan_t - base.yield_wan_t };
+  }, [data, year]);
   const top = rows.find((row) => row.published) ?? null;
   const yanbian = data?.cities.find((city) => city.name === '延边州') ?? null;
   const drilledCity = drill ? provinceItems.find((item) => item.code === drill.code) ?? null : null;
@@ -199,13 +231,33 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenChat}
-          className="rounded-full border border-border-strong px-2.5 py-1 text-[11.5px] text-text-body transition-colors duration-150 hover:bg-soft lg:hidden"
-        >
-          打开 AI 问答
-        </button>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 text-[11.5px] text-text-muted">
+            年份
+            <select
+              value={year ?? ''}
+              onChange={(event) => setYear(Number(event.target.value))}
+              disabled={years.length === 0}
+              aria-label="选择年份"
+              className="rounded-full border border-border-strong bg-surface px-2 py-1 text-[11.5px] tabular-nums text-text-body transition-colors duration-150 hover:bg-soft disabled:opacity-60"
+            >
+              {(years.length > 0 ? [...years].reverse() : year !== null ? [year] : []).map(
+                (item) => (
+                  <option key={item} value={item}>
+                    {item} 年
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={onOpenChat}
+            className="rounded-full border border-border-strong px-2.5 py-1 text-[11.5px] text-text-body transition-colors duration-150 hover:bg-soft lg:hidden"
+          >
+            打开 AI 问答
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-1 flex-col gap-3 md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_268px]">
@@ -213,7 +265,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-1 pb-1">
             <span className="text-[12px] text-text-muted">
               <span className="text-text-faint">
-                {YEAR} 年 · 稻谷 · 单位 万吨
+                {year} 年 · 稻谷 · 单位 万吨
                 {drill ? ' · 县级' : ''}
               </span>
               {drill ? (
@@ -277,7 +329,12 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
                 <p className="text-[12px] text-text-faint">可以点左上角返回全省后重试</p>
               </div>
             )}
-            {!failed && (!drill || !countyFailed) && (drill || data) && (
+            {!failed && !drill && (!data || data.year !== year) && (
+              <div className="flex h-full min-h-[260px] items-center justify-center rounded-[10px] bg-soft">
+                <span className="text-[13px] text-text-faint">正在加载统计数据…</span>
+              </div>
+            )}
+            {!failed && (!drill || !countyFailed) && (drill || (data && data.year === year)) && (
               <Suspense
                 fallback={
                   <div className="flex h-full min-h-[260px] items-center justify-center rounded-[10px] bg-soft">
@@ -311,8 +368,9 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
             emptyHint={drill && county?.counties.length === 0 ? COUNTY_MISSING_NOTE : undefined}
           />
           <RegionDetail
-            key={`${drill?.code ?? 'province'}-${selectedItem?.code ?? selectedItem?.name ?? 'none'}`}
+            key={`${drill?.code ?? 'province'}-${year}-${selectedItem?.code ?? selectedItem?.name ?? 'none'}`}
             city={selectedItem}
+            year={year ?? FALLBACK_YEAR}
             gap={selected ? gapToPrevious(rows, selected) : null}
             onAsk={handleAsk}
             onDrill={
@@ -328,7 +386,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
           <KpiCell
             label="全省产量"
             value={data?.province_yield?.toFixed(2) ?? '—'}
-            note="统计公报口径 · 含白山等未纳入部分"
+            note="统计公报口径 · 含未分市部分"
           />
           <KpiCell
             label="产量最高"
@@ -339,9 +397,11 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
             label="延边州 · 重点案例"
             value={yanbian?.yield_wan_t?.toFixed(2) ?? '—'}
             note={
-              change
-                ? `较 ${change.from} 年 ${change.delta >= 0 ? '+' : ''}${change.delta.toFixed(2)} 万吨`
-                : '逐年数据待补'
+              yanbianChange
+                ? `较 ${yanbianChange.from} 年 ${yanbianChange.delta >= 0 ? '+' : ''}${yanbianChange.delta.toFixed(2)} 万吨`
+                : data
+                  ? '2016 年基准年'
+                  : '逐年数据待补'
             }
           />
         </div>

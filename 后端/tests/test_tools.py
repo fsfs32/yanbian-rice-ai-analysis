@@ -13,23 +13,27 @@ def registry() -> ToolRegistry:
     return build_tool_registry(InMemoryRiceDataSource())
 
 
-def test_query_yield_range_without_yanbian_series(registry: ToolRegistry) -> None:
-    """延边逐年序列已清空：必须显式返回空 + 原因，而不是编造数据。"""
+def test_query_yield_returns_yanbian_series(registry: ToolRegistry) -> None:
     result = registry.execute("query_yield", {"start_year": 2020, "end_year": 2021})
-    assert result["rows"] == []
-    assert "待补入 CSV" in result["message"]
+    assert result["rows"] == [
+        {"year": 2020, "yield": 24.22, "revenue": 6.3},
+        {"year": 2021, "yield": 25.22, "revenue": 6.56},
+    ]
 
 
 def test_query_yield_empty_range(registry: ToolRegistry) -> None:
     result = registry.execute("query_yield", {"start_year": 1800, "end_year": 1801})
     assert result["rows"] == []
-    assert "无数据" in result["message"]
+    assert "无延边州产量数据" in result["message"]
 
 
 def test_query_statistics(registry: ToolRegistry) -> None:
     result = registry.execute("query_statistics", {"field": "yield"})
-    assert result["count"] == 0
-    assert "暂缺" in result["message"]
+    assert result["count"] == 10
+    assert result["min"] == 17.4
+    assert result["max"] == 25.22
+    assert result["mean"] == 22.17
+    assert result["trend"] == "上升"
 
 
 def test_query_statistics_bad_field(registry: ToolRegistry) -> None:

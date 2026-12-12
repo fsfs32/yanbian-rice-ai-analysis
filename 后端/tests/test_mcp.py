@@ -34,8 +34,8 @@ def test_tools_list_exposes_all_four_tools() -> None:
         assert tool["inputSchema"]["type"] == "object"
 
 
-def test_tools_call_query_yield_returns_explicit_empty_state() -> None:
-    """延边逐年序列已清空：MCP 链路也必须返回「空 + 原因」，不能返回假数据。"""
+def test_tools_call_query_yield_returns_real_numbers() -> None:
+    """MCP 链路与问答工具共用同一份 CSV：2020—2021 年延边产量必须查得到。"""
     response = mcp.handle_request(
         {
             "jsonrpc": "2.0",
@@ -47,8 +47,8 @@ def test_tools_call_query_yield_returns_explicit_empty_state() -> None:
 
     content = response["result"]["content"][0]["text"]
     assert response["result"]["isError"] is False
-    assert '"rows": []' in content
-    assert "待补入 CSV" in content
+    assert "24.22" in content
+    assert "25.22" in content
 
 
 def test_tools_call_query_cities_returns_real_numbers() -> None:

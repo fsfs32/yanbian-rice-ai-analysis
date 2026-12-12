@@ -6,6 +6,8 @@ import { formatWan } from '../../utils/regionInsight';
 
 interface RegionDetailProps {
   city: RegionYieldItem | null;
+  /** 当前视图年份，用于「问 AI」问题文案 */
+  year: number;
   /** 与上一名的差距；第 1 名或未公布时为 null */
   gap: { target: string; gap: number } | null;
   onAsk: (question: string) => void;
@@ -17,6 +19,7 @@ interface RegionDetailProps {
 
 export default function RegionDetail({
   city,
+  year,
   gap,
   onAsk,
   onDrill,
@@ -31,10 +34,10 @@ export default function RegionDetail({
   }
 
   const askQuestion = city.published
-    ? `${city.name} 2025 年稻谷产量 ${formatWan(city.yield_wan_t)} 万吨，占全省 ${
+    ? `${city.name} ${year} 年稻谷产量 ${formatWan(city.yield_wan_t)} 万吨，占全省 ${
         city.share_pct?.toFixed(1) ?? '—'
       }%，为什么是这个水平？有哪些影响因素？`
-    : `${city.name} 目前没有可用的产量数据，统计口径上是什么原因？`;
+    : `${city.name} ${year} 年没有可用的产量数据，统计口径上是什么原因？`;
 
   return (
     <div className="msg-enter rounded-[12px] border border-border bg-surface px-3.5 py-2.5">

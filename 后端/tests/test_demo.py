@@ -48,24 +48,24 @@ def test_knowledge_question_gets_knowledge_answer() -> None:
     assert "万吨" not in result.response.summary
 
 
-def test_trend_question_states_missing_data_instead_of_faking() -> None:
-    """延边逐年序列已清空：趋势问题必须如实说明，不能凭空画一条曲线。"""
+def test_trend_question_uses_yanbian_series() -> None:
+    """延边逐年序列已录入：趋势问题必须给出 2016—2025 年真实曲线。"""
     result = _answer("2016 到 2025 年产量趋势")
 
-    assert result.response.labels == []
-    assert "还没有补进数据表" in result.response.summary
-    assert "各市州产量对比" in result.response.summary
+    assert result.response.labels == list(range(2016, 2026))
+    assert len(result.response.values) == 10
+    assert "倒 U 型" in result.response.summary
 
 
 def test_city_question_uses_city_axis() -> None:
     result = _answer("各市州产量对比")
 
     assert result.response.chart_config.x_field.value == "city"
-    # 延边州 2025 年数据待补，只剩七个市州进入对比
-    assert len(result.response.labels) == 7
-    assert "延边州" not in result.response.labels
+    # 2025 年八个市州有值，白山市只公布谷物合计，不进入对比
+    assert len(result.response.labels) == 8
+    assert "延边州" in result.response.labels
     assert "白城" in result.response.summary
-    assert "待补" in result.response.summary
+    assert "未单列稻谷" in result.response.summary
 
 
 def test_greeting_gets_text_only() -> None:
@@ -90,12 +90,12 @@ def test_subsidy_question_keeps_application_details() -> None:
     assert "申报" in result.response.summary
 
 
-def test_revenue_question_explains_missing_series() -> None:
+def test_revenue_question_explains_estimation_caliber() -> None:
     result = _answer("稻谷产值怎么估算的")
 
-    assert result.response.labels == []
+    assert result.response.labels == list(range(2016, 2026))
     assert "2.6" in result.response.summary
-    assert "补进数据表" in result.response.summary
+    assert "亿元" in result.response.summary
 
 
 def test_stream_emits_steps_deltas_and_result() -> None:

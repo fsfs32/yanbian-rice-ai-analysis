@@ -16,7 +16,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Query
 
 from ...core.exceptions import AppError
-from ...schemas import CountiesResponse, RegionTrendPoint, RegionYieldItem, RegionsResponse
+from ...schemas import (
+    CountiesResponse,
+    RegionTrendPoint,
+    RegionYieldItem,
+    RegionsResponse,
+    YearsResponse,
+)
 from ...services.data_source import InMemoryRiceDataSource
 from ...services import region_data
 
@@ -69,7 +75,7 @@ async def counties(
     note = (
         region_data.COUNTY_MISSING_NOTE
         if not items
-        else "县产量来自各县（市、区）统计公报；占全市比重以本市 2025 年产量为分母"
+        else f"县产量来自各县（市、区）统计公报；占全市比重以本市 {int(year)} 年产量为分母"
     )
     return CountiesResponse(
         parent_code=spec.code,
@@ -82,9 +88,20 @@ async def counties(
     )
 
 
+@router.get("/regions/years", response_model=YearsResponse)
+async def years() -> YearsResponse:
+    """可选年份列表（来自 CSV 中已录入的分市州数据），供前端年份选择器使用。"""
+    available = region_data.available_years()
+    return YearsResponse(
+        years=available,
+        default=available[-1] if available else None,
+        source=region_data.SOURCE,
+    )
+
+
 @router.get("/regions", response_model=RegionsResponse)
 async def regions(
-    year: int = Query(default=2025, ge=2016, le=2100, description="年份，目前仅 2025 年有分市州数据"),
+    year: int = Query(default=2025, ge=2016, le=2100, description="年份，已收录 2016—2025 年"),
 ) -> RegionsResponse:
     """返回地图所需的市州产量、占比与排名，附延边州逐年趋势。"""
     payload = _datasource.query_region_yields(year)
@@ -109,7 +126,8 @@ async def regions(
         )
 
     # 重点案例：延边州逐年产量（真实数据，用于看板上的趋势小图）
-    trend_rows = _datasource.query_yield(2016, 2025).get("rows", [])
+    available = region_data.available_years()
+    trend_rows = _datasource.query_yield(available[0], available[-1]).get("rows", [])
     trend = [
         RegionTrendPoint(year=int(row["year"]), yield_wan_t=float(row["yield"]))
         for row in trend_rows
