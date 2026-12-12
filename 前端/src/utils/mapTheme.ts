@@ -14,6 +14,19 @@ export const MAP_GEO_URL = '/geo/jilin.json';
 export const MAP_SOURCE_NOTE =
   '边界数据：Apache ECharts 官方地图数据（吉林省九市州），仅用于数据可视化，不作为行政区划依据。';
 
+/** 县级下钻用的边界文件名与注册名（按市州代码区分，按需加载） */
+export function countyMapName(code: string): string {
+  return `jilin-${code}`;
+}
+
+export function countyGeoUrl(code: string): string {
+  return `/geo/counties_${code}.json`;
+}
+
+/** 县级边界来源：与省级边界不是同一份数据，必须分别标注 */
+export const COUNTY_MAP_SOURCE_NOTE =
+  '县级边界：阿里云 DataV.GeoAtlas 行政区划数据，仅用于数据可视化，不作为行政区划依据。';
+
 export interface MapLevel {
   /** 图例与提示里显示的文字 */
   label: string;

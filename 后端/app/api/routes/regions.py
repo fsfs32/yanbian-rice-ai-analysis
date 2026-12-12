@@ -15,13 +15,71 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
-from ...schemas import RegionTrendPoint, RegionYieldItem, RegionsResponse
+from ...core.exceptions import AppError
+from ...schemas import CountiesResponse, RegionTrendPoint, RegionYieldItem, RegionsResponse
 from ...services.data_source import InMemoryRiceDataSource
 from ...services import region_data
 
 router = APIRouter(prefix="/api", tags=["regions"])
 
 _datasource = InMemoryRiceDataSource()
+
+
+@router.get("/regions/counties", response_model=CountiesResponse)
+async def counties(
+    parent: str = Query(..., description="市州行政区划代码，如 220100"),
+    year: int = Query(default=2025, ge=2016, le=2100),
+) -> CountiesResponse:
+    """某个市州下辖县的产量（下钻用）。
+
+    县的数量与名称由前端按边界数据渲染，这里只返回 CSV 里**已录入**的县；
+    没录入就返回空数组 + 说明，绝不为了让界面好看而填估算值。
+    """
+    spec = next((item for item in region_data.JILIN_CITIES if item.code == parent), None)
+    if spec is None:
+        raise AppError(f"未知市州代码：{parent}", code="UNKNOWN_REGION", status_code=400)
+
+    city = next(
+        (row for row in region_data.city_yields(year) if row.code == parent),
+        None,
+    )
+    city_total = city.yield_wan_t if city else None
+
+    items: list[RegionYieldItem] = []
+    for row in region_data.counties(parent, year):
+        share = (
+            round(row.yield_wan_t / city_total * 100, 2)
+            if row.yield_wan_t is not None and city_total
+            else None
+        )
+        items.append(
+            RegionYieldItem(
+                name=row.short_name,
+                official_name=row.name,
+                code=row.code,
+                yield_wan_t=row.yield_wan_t,
+                published=row.published,
+                rank=None,
+                share_pct=share,
+                note=row.note,
+            )
+        )
+
+    drillable = parent in region_data.DRILLABLE_CITY_CODES
+    note = (
+        region_data.COUNTY_MISSING_NOTE
+        if not items
+        else "县产量来自各县（市、区）统计公报；占全市比重以本市 2025 年产量为分母"
+    )
+    return CountiesResponse(
+        parent_code=spec.code,
+        parent_name=spec.short_name,
+        year=int(year),
+        counties=items,
+        drillable=drillable,
+        source=region_data.SOURCE,
+        note=note,
+    )
 
 
 @router.get("/regions", response_model=RegionsResponse)
@@ -46,6 +104,7 @@ async def regions(
                 rank=item.get("rank"),
                 share_pct=share,
                 note=item.get("note", ""),
+                drillable=item["code"] in region_data.DRILLABLE_CITY_CODES,
             )
         )
 

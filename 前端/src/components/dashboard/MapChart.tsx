@@ -1,5 +1,6 @@
 // 地图视图（展示组件）：只负责注册地图、渲染 option 与转发点击
-// 边界数据从 public/geo/jilin.json 读取，随构建产物发布，离线也能显示
+// 边界数据从 public/geo/*.json 读取，随构建产物发布，离线也能显示
+// 同一组件同时服务省级地图与县级下钻：传入不同的 mapName / geoUrl 即可
 import { memo, useEffect, useMemo, useState } from 'react';
 import ReactEChartsCore from 'echarts-for-react/lib/core';
 import * as echarts from 'echarts/core';
@@ -7,44 +8,73 @@ import { MapChart as EChartsMapChart } from 'echarts/charts';
 import { TooltipComponent, VisualMapComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { RegionYieldItem } from '../../types';
-import { MAP_GEO_URL, MAP_NAME, toShortName } from '../../utils/mapTheme';
+import { toShortName } from '../../utils/mapTheme';
+import { mergeRegionItems } from '../../utils/regionInsight';
 import { buildRegionMapOption } from '../../utils/mapOption';
 
 echarts.use([EChartsMapChart, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
 type GeoJson = Parameters<typeof echarts.registerMap>[1];
 
-/** 地图只注册一次：多个组件实例并发挂载时共用一个 Promise */
-let geoJsonReady: Promise<void> | null = null;
+/** 地图只注册一次：多个组件实例、多张地图并发挂载时各自缓存 */
+const registry = new Map<string, Promise<string[]>>();
 
-function ensureMapRegistered(): Promise<void> {
-  if (!geoJsonReady) {
-    geoJsonReady = fetch(MAP_GEO_URL)
-      .then((response) => {
-        if (!response.ok) throw new Error(`地图边界加载失败：${response.status}`);
-        return response.json() as Promise<GeoJson>;
-      })
-      .then((geoJson) => {
-        echarts.registerMap(MAP_NAME, geoJson);
-      })
-      .catch((error: unknown) => {
-        geoJsonReady = null;
-        throw error;
-      });
-  }
-  return geoJsonReady;
+/** 地图里有哪些区域名（GeoJSON 的 properties.name），用于给没录入数据的区域补「未公布」 */
+function ensureMapRegistered(mapName: string, geoUrl: string): Promise<string[]> {
+  const cached = registry.get(mapName);
+  if (cached) return cached;
+
+  const task = fetch(geoUrl)
+    .then((response) => {
+      if (!response.ok) throw new Error(`地图边界加载失败：${response.status}`);
+      return response.json() as Promise<GeoJson>;
+    })
+    .then((geoJson) => {
+      echarts.registerMap(mapName, geoJson);
+      const names = (geoJson as unknown as { features?: { properties?: { name?: string } }[] })
+        .features;
+      return (names ?? [])
+        .map((feature) => feature.properties?.name ?? '')
+        .filter((name) => name.length > 0);
+    })
+    .catch((error: unknown) => {
+      registry.delete(mapName);
+      throw error;
+    });
+
+  registry.set(mapName, task);
+  return task;
 }
 
 interface MapChartProps {
-  cities: RegionYieldItem[];
-  /** 当前选中的市州短名（延边州），null 表示未选 */
+  /** 已录入的产量数据；GeoJSON 里有、这里没有的区域会自动补成「未公布」 */
+  items: RegionYieldItem[];
+  /** 当前选中的区域短名，null 表示未选 */
   selected: string | null;
   onSelect: (name: string) => void;
+  mapName: string;
+  geoUrl: string;
+  /** 边界加载完成后回调区域名列表，供右侧排名在无数据时也能列出区域 */
+  onRegionsLoaded?: (names: string[]) => void;
+  /** 未录入数据的区域使用的提示文案 */
+  missingNote: string;
 }
 
-const MapChart = memo(function MapChart({ cities, selected, onSelect }: MapChartProps) {
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  // 窄屏隐藏市州名：390px 下名字会互相压住，留白比糊成一团更好
+const MapChart = memo(function MapChart({
+  items,
+  selected,
+  onSelect,
+  mapName,
+  geoUrl,
+  onRegionsLoaded,
+  missingNote,
+}: MapChartProps) {
+  // 记录「哪张地图已经注册好了」：切换省份/县级地图时，注册完成前不能渲染图表，
+  // 否则 ECharts 会先拿着未注册的地图名去渲染，直接抛「Map xxx not exists」
+  const [readyMap, setReadyMap] = useState<string | null>(null);
+  const [failedMap, setFailedMap] = useState<string | null>(null);
+  const [names, setNames] = useState<string[]>([]);
+  // 窄屏隐藏区域名：390px 下名字会互相压住，留白比糊成一团更好
   const [wide, setWide] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 720,
   );
@@ -58,33 +88,44 @@ const MapChart = memo(function MapChart({ cities, selected, onSelect }: MapChart
 
   useEffect(() => {
     let alive = true;
-    void ensureMapRegistered()
-      .then(() => {
-        if (alive) setState('ready');
+    setReadyMap(null);
+    setFailedMap(null);
+    void ensureMapRegistered(mapName, geoUrl)
+      .then((featureNames) => {
+        if (!alive) return;
+        setNames(featureNames);
+        setReadyMap(mapName);
+        onRegionsLoaded?.(featureNames);
       })
       .catch(() => {
-        if (alive) setState('failed');
+        if (alive) setFailedMap(mapName);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [mapName, geoUrl, onRegionsLoaded]);
 
-  const option = useMemo(
-    () => buildRegionMapOption(cities, selected, wide),
-    [cities, selected, wide],
+  // 边界里有、数据里没有的区域，补一条「未公布」，避免默认色误导成「有产量」
+  const merged = useMemo(
+    () => mergeRegionItems(names, items, missingNote),
+    [items, names, missingNote],
   );
 
-  if (state === 'failed') {
+  const option = useMemo(
+    () => buildRegionMapOption(merged, selected, wide, mapName),
+    [merged, selected, wide, mapName],
+  );
+
+  if (failedMap === mapName) {
     return (
       <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-1 rounded-[10px] bg-soft px-6 text-center">
         <p className="text-[13.5px] text-text-body">地图边界数据加载失败</p>
-        <p className="text-[12px] text-text-faint">请确认 public/geo/jilin.json 存在，刷新后重试</p>
+        <p className="text-[12px] text-text-faint">请确认 public/geo 下的边界文件存在，刷新后重试</p>
       </div>
     );
   }
 
-  if (state === 'loading') {
+  if (readyMap !== mapName) {
     return (
       <div className="flex h-full min-h-[260px] items-center justify-center rounded-[10px] bg-soft">
         <div className="flex flex-col items-center gap-2">
@@ -93,14 +134,14 @@ const MapChart = memo(function MapChart({ cities, selected, onSelect }: MapChart
             <span className="h-2 w-12 animate-pulse rounded-full bg-border-strong [animation-delay:120ms]" />
             <span className="h-2 w-6 animate-pulse rounded-full bg-border-strong [animation-delay:240ms]" />
           </div>
-          <span className="text-[12.5px] text-text-faint">正在加载吉林省地图…</span>
+          <span className="text-[12.5px] text-text-faint">正在加载地图…</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div role="img" aria-label="吉林省各市州稻谷产量分级设色地图" className="h-full w-full">
+    <div role="img" aria-label="稻谷产量分级设色地图" className="h-full w-full">
       <ReactEChartsCore
         echarts={echarts}
         option={option}

@@ -1,6 +1,6 @@
 // 选中市州明细（展示组件）：产量、排名、占全省比重、与上一名差距，并提供「问 AI」入口
 // 未公布市州单独走一条说明文案，不给数字（白山市只公布谷物合计）
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { RegionYieldItem } from '../../types';
 import { formatWan } from '../../utils/regionInsight';
 
@@ -9,13 +9,23 @@ interface RegionDetailProps {
   /** 与上一名的差距；第 1 名或未公布时为 null */
   gap: { target: string; gap: number } | null;
   onAsk: (question: string) => void;
+  /** 有县级边界时提供下钻入口：单击仍是选中，下钻只走这个按钮 */
+  onDrill?: () => void;
+  /** 下钻按钮的主语，如「查看下辖县」 */
+  drillHint?: string;
 }
 
-export default function RegionDetail({ city, gap, onAsk }: RegionDetailProps) {
+export default function RegionDetail({
+  city,
+  gap,
+  onAsk,
+  onDrill,
+  drillHint = '查看下辖县',
+}: RegionDetailProps) {
   if (!city) {
     return (
       <div className="rounded-[12px] border border-border bg-surface px-3.5 py-3">
-        <p className="text-[12.5px] text-text-muted">点击地图或上方排名，查看市州明细</p>
+        <p className="text-[12.5px] text-text-muted">点击地图或上方排名，查看该区域明细</p>
       </div>
     );
   }
@@ -79,6 +89,17 @@ export default function RegionDetail({ city, gap, onAsk }: RegionDetailProps) {
         问 AI 这个市的情况
         <ArrowUpRight size={13} aria-hidden="true" />
       </button>
+
+      {onDrill && (
+        <button
+          type="button"
+          onClick={onDrill}
+          className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-[8px] bg-primary-soft px-3 py-1.5 text-[12px] text-text-primary transition-colors duration-150 hover:bg-soft"
+        >
+          {drillHint}
+          <ChevronRight size={13} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

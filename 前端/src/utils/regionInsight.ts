@@ -1,6 +1,32 @@
 // 地图看板的纯计算：排名行、差距、趋势变化、格式化的数字
 // 全部是纯函数，便于单测，也保证「页面上的每个数字都是算出来的，不是抄的」
 import type { RegionTrendPoint, RegionYieldItem } from '../types';
+import { toShortName } from './mapTheme';
+
+/**
+ * 把「边界数据里的区域名」与「已录入的数据」对齐。
+ * 边界里有、数据里没有的区域补一条未公布，避免默认填色被误读成有产量。
+ */
+export function mergeRegionItems(
+  names: string[],
+  items: RegionYieldItem[],
+  missingNote: string,
+): RegionYieldItem[] {
+  const byOfficial = new Map(items.map((item) => [item.official_name, item]));
+  return names.map(
+    (name) =>
+      byOfficial.get(name) ?? {
+        name: toShortName(name),
+        official_name: name,
+        code: '',
+        yield_wan_t: null,
+        published: false,
+        rank: null,
+        share_pct: null,
+        note: missingNote,
+      },
+  );
+}
 
 /** 排名列表里的一行 */
 export interface RankRow {

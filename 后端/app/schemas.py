@@ -214,6 +214,9 @@ class RegionYieldItem(BaseModel):
     rank: int | None = PydanticField(default=None, description="按产量降序的排名，未公布为 None")
     share_pct: float | None = PydanticField(default=None, description="占全省产量的百分比")
     note: str = PydanticField(default="", description="口径备注")
+    drillable: bool = PydanticField(
+        default=False, description="是否有县级边界、可以下钻到县（仅市州级有意义）"
+    )
 
 
 class RegionTrendPoint(BaseModel):
@@ -235,6 +238,21 @@ class RegionsResponse(BaseModel):
     cities: list[RegionYieldItem]
     trend_region: str = "延边州"
     trend: list[RegionTrendPoint] = PydanticField(default_factory=list)
+    source: str
+    note: str
+
+
+class CountiesResponse(BaseModel):
+    """某个市州下辖县的下钻数据；尚未录入时 ``counties`` 为空数组。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parent_code: str
+    parent_name: str
+    year: int
+    unit: str = "万吨"
+    counties: list[RegionYieldItem] = PydanticField(default_factory=list)
+    drillable: bool = PydanticField(..., description="是否已有县级边界、可在地图上展示")
     source: str
     note: str
 

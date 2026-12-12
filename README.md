@@ -25,6 +25,7 @@
 |---|---|---|
 | **全省态势** | 打开首页即见 | 吉林省九市州分级设色地图 + 排名条 + 四项 KPI |
 | **市州明细** | 点击地图或排名 | 产量、全省排名、占全省比重、与上一名差距 |
+| **县级下钻** | 选中市州后点「查看下辖县」 | 该市县（市、区）地图 + 县级排名；单击仍是选中，下钻只走按钮 |
 | **地图↔问答联动** | 点市州后按「问 AI 这个市」 | 带上该市上下文直接追问，回答里仍是工具查到的数值 |
 | 产量趋势 | 「2016—2025 年产量趋势」 | 折线/组合图 + 峰值、年均值等 KPI |
 | 极值统计 | 「哪一年产量最高」「平均产量是多少」 | 柱状图/折线图 + 结论 |
@@ -40,9 +41,13 @@
 |---|---|
 | ![一张图](docs/screenshots/map-dashboard.png) | ![市州明细](docs/screenshots/map-region.png) |
 
-| 对话辅助解读：真实工具轨迹 | 移动端（390px，对话为抽屉） |
+| 县级下钻：长春市 11 个县（市、区），数据待录入 | 对话辅助解读：真实工具轨迹 |
 |---|---|
-| ![对话辅助](docs/screenshots/assistant.png) | ![移动端](docs/screenshots/mobile-v2.png) |
+| ![县级下钻](docs/screenshots/map-county.png) | ![对话辅助](docs/screenshots/assistant.png) |
+
+| 移动端（390px，对话为抽屉） | |
+|---|---|
+| ![移动端](docs/screenshots/mobile-v2.png) | |
 
 > 改版前的对话式界面保留在 `docs/screenshots/home.png` 等文件中，仅作过程留档。
 
@@ -88,10 +93,11 @@ flowchart LR
   U[用户] -->|看地图| FE[React 前端<br/>一张图看板 · 对话辅助]
   U -->|提问 / 上传 CSV| FE
   FE -->|GET /api/regions| REG[regions 路由<br/>只读 · 不走模型]
+  FE -->|GET /api/regions/counties| REG
   REG --> DS
   FE -->|POST /api/ask · SSE| API[FastAPI /api/ask]
   API --> AG[AnalysisAgent<br/>多轮 Function Calling]
-  AG -->|query_yield · query_statistics · query_cities| DS[(同一份数据源<br/>CSV：九市州 + 延边 2016–2025)]
+  AG -->|query_yield · query_statistics · query_cities| DS[(同一份数据源<br/>CSV：九市州 + 县级待录入)]
   AG -->|search_knowledge| RAG[(BM25 知识库<br/>13 篇)]
   AG -->|submit_answer| VAL[Pydantic 校验<br/>+ 数字核对]
   VAL -->|step / delta / result| FE
@@ -101,7 +107,7 @@ flowchart LR
 ```
 
 - **前端**：React 18 + TypeScript + Vite + Tailwind CSS v4 + ECharts（按需引入、懒加载）
-- **后端**：FastAPI + Pydantic v2；`POST /api/ask`（问答，JSON / SSE）+ `GET /api/regions`（看板只读数据）
+- **后端**：FastAPI + Pydantic v2；`POST /api/ask`（问答，JSON / SSE）+ `GET /api/regions`、`GET /api/regions/counties`（看板与县级下钻的只读数据，不走模型）
 - **模型**：DeepSeek（OpenAI 兼容协议），Function Calling
 - **检索**：BM25 稀疏检索，纯标准库实现（中文单字 + 双字 bigram）
 - **工具协议**：Function Calling 主链路 + 独立 MCP Server，两条链路共用同一数据口径
@@ -136,14 +142,15 @@ flowchart LR
 │   ├── src/components/dashboard/ # 一张图：地图、排名、明细、KPI
 │   ├── src/components/AssistantRail.tsx  # 右侧辅助对话栏（窄屏为抽屉）
 │   ├── src/hooks/useChat.ts      # 唯一的数据编排入口（对话）
-│   ├── src/api/                  # 请求封装（/api/ask 与 /api/regions）
+│   ├── src/api/                  # 请求封装（/api/ask、/api/regions、县级下钻）
 │   ├── src/utils/                # 校验、CSV 解析、图表/地图配置、KPI、导出
 │   ├── public/geo/jilin.json     # 吉林省九市州边界（本地发布，离线可用）
+│   ├── public/geo/counties_*.json # 四个主产市的县级边界（下钻时按需加载）
 │   └── public/                   # logo、hero 图
 ├── 后端/                         # FastAPI 服务
 │   ├── app/api/routes/ask.py     # POST /api/ask（JSON / SSE）
-│   ├── app/api/routes/regions.py # GET /api/regions（看板只读数据，不走模型）
-│   ├── app/data/jilin_rice.csv   # 分市州产量数据（唯一来源）
+│   ├── app/api/routes/regions.py # GET /api/regions、/api/regions/counties（只读，不走模型）
+│   ├── app/data/jilin_rice.csv   # 产量数据（唯一来源：省 / 市州 / 县，含 parent_code）
 │   ├── app/services/region_data.py  # CSV 读取与口径计算
 │   ├── app/services/agent.py     # Agent 编排（多轮工具调用 + 兜底）
 │   ├── app/services/demo.py      # 演示模式应答器
@@ -151,7 +158,7 @@ flowchart LR
 │   ├── app/schemas.py            # 数据契约（前后端唯一权威）
 │   ├── app/tools.py              # Function Calling 工具注册表
 │   ├── mcp_server.py             # MCP Server（stdio）
-│   ├── tests/                    # 56 项单元测试
+│   ├── tests/                    # 60 项单元测试
 │   └── tools/                    # rag_eval（检索评测）、stream_check（流式实测）
 ├── docs/
 │   ├── 延边大米-AI数据分析平台-技术文档.pdf
@@ -184,7 +191,7 @@ flowchart LR
 
 | 命令 | 覆盖内容 | 当前结果 |
 |---|---|---|
-| `后端: pytest` | Agent 编排、工具、RAG、Schema 校验、安全回归、演示模式、MCP、地区数据口径 | 56 passed |
+| `后端: pytest` | Agent 编排、工具、RAG、Schema 校验、安全回归、演示模式、MCP、地区数据口径、县级下钻 | 60 passed |
 | `前端: npm test` | KPI 计算、单位口径、响应校验、演示兜底、图表系列名、数据抽稀、排名与色阶 | 25 passed |
 | `前端: npm run typecheck` | TypeScript 严格模式 | 通过 |
 | `前端: npm run build` | 生产构建（ECharts + 地图单独分包 + 懒加载） | 通过 |
@@ -199,7 +206,9 @@ flowchart LR
 | 全省稻谷产量（2025） | 吉林省统计局 | 682.65 万吨；与已公布 7 市州合计 639.46 万吨的差额为白山、延边未纳入部分 |
 | 延边州逐年产量 2016–2025 | 延边州历年《国民经济和社会发展统计公报》 | **当前为空**：原硬编码序列已删除，待按同一 CSV 补入后恢复趋势与统计 |
 | 产值 | 产量 × 粳稻均价约 2.6 元/公斤 | **估算值**，非官方「销售额」 |
-| 地图边界 | Apache ECharts 官方地图数据（吉林省九市州） | 仅用于数据可视化，不作为行政区划依据 |
+| 地图边界（省 / 市州） | Apache ECharts 官方地图数据 | 仅用于数据可视化，不作为行政区划依据 |
+| 地图边界（县级） | 阿里云 DataV.GeoAtlas | 同上；仅长春、吉林、松原、白城四市提供，下钻时按需加载 |
+| 县级稻谷产量 | 各县（市、区）统计公报 / 统计年鉴 | **尚未录入**；CSV 支持 `parent_code`，录入即生效 |
 | 农技知识 | 吉林省农业农村厅、农业农村部、全国农技中心、延边州与汪清县官方发布 | 逐条标注来源 |
 
 局限：分市州数据目前只有 2025 年有官方公布，因此地图是**单年快照**而不是时间轴；延边州逐年序列已清空、待按同一 CSV 补入，这段时间趋势类问题会如实说明暂无数据。缺数据的市州一律标「未公布」，不做插值。数据为年度口径，不含实时农情、气象与县域细分；需求更大的场景可替换 `DataSource` 实现接入数据库或统计局 API，工具层与地图接口都无需改动。
@@ -214,6 +223,8 @@ flowchart LR
 - **长问题发不出去**：问题上限 500 字，输入框会自动截断。
 - **地图上白山市、延边州是灰色的**：白山官方公报未单列稻谷，延边逐年序列已清空待补；标「未公布」是有意为之，不是渲染错误。
 - **地图提示「边界数据加载失败」**：确认 `前端/public/geo/jilin.json` 存在（构建产物里会带 `geo/` 目录），它不在 `node_modules` 里，删掉源码目录不会自动恢复。
+- **点市州为什么不展开县**：单击只负责选中，下钻要点明细卡上的「查看下辖县」按钮——两个动作不能挤在一次点击里。
+- **县级全是灰的**：县级产量还没录入 CSV。地图按边界把县都画出来并标「未公布」，录入数据后自动上色，代码不用改；目前只有长春、吉林、松原、白城四市可以下钻。
 - **地图是 2025 年单年快照**：分市州数据目前只有 2025 年有官方公布，页面上已标注年份；补齐年份、恢复延边逐年序列，都只需往 `后端/app/data/jilin_rice.csv` 追加行，代码无需改动。
 
 隐私：对话与 CSV 只发往**本机后端**；配置密钥时，问题与前 2000 行数据会随请求发送到你所配置的大模型服务；不写入数据库，访问日志只记录路径、状态码与耗时。
@@ -226,7 +237,15 @@ flowchart LR
 |---|---|---|---|
 | v1.0 | 对话式问答 | 单对话框 + 图表卡片 + 三栏侧边 | 先跑通「问一句 → 出结论 + 图」的主链路 |
 | v2.0 | 一张图看板 + 辅助对话 | 地图成为主视觉；新增 `GET /api/regions`、分市州 CSV 数据源、排名/明细/KPI；对话改为右侧辅助栏并支持地图联动 | 赛项是「AI 数据分析与可视化」，纯对话把可视化做成了附属品；同时延边一州的数据量撑不起一张图，扩到吉林省九市州 |
-| **v2.1（当前）** | **数据源单一化** | 删除 `data_source.py` 里硬编码的延边 10 年序列，CSV 中的延边行一并移除；九市州名录改为代码内固定，缺数据统一标「未公布」 | 延边数据同时存在代码与 CSV 两处，改一处忘一处就会打架；先清空，等真实数据按 CSV 补入后再恢复趋势与统计 |
+| v2.1 | 数据源单一化 | 删除 `data_source.py` 里硬编码的延边 10 年序列，CSV 中的延边行一并移除；九市州名录改为代码内固定，缺数据统一标「未公布」 | 延边数据同时存在代码与 CSV 两处，改一处忘一处就会打架；先清空，等真实数据按 CSV 补入后再恢复趋势与统计 |
+| **v2.2（当前）** | **县级下钻** | 新增 `GET /api/regions/counties`、县级边界（四个主产市按需加载）、面包屑与下钻视图；CSV 增加 `parent_code` 列 | 省级/市级只到 9 个行政区，粒度不够看；但「单击选中」与「单击展开」语义冲突，因此把下钻收敛成一个显式按钮 |
+
+**v2.2 的取舍与理由**
+
+1. **为什么单击不展开**：一次点击只能有一个含义。方案是「单击永远选中，下钻只走明细卡上的『查看下辖县』按钮」——双击下钻在触屏上基本不可用，演示时也容易被当成卡死。
+2. **为什么只给四个市开入口**：长春、吉林、松原、白城是水稻主产市，县级边界与数据相对齐全；其余五个市暂不给入口，避免点进去是一片灰。接口用 `drillable` 字段告诉前端谁能下钻，前端不写死名单。
+3. **为什么县级先显示「未公布」**：县级产量还没有录入 CSV。地图按边界把 11 个县都画出来、全部标「未公布」并把斜线纹理用上，是为了让结构和口径先站住；谁录入数据，谁就自动上色，代码一行不用改。
+4. **边界数据为什么分两份**：省级用 Apache ECharts 官方数据，县级用阿里云 DataV.GeoAtlas，两者来源不同、粒度不同，所以页脚分别标注，都声明「不作为行政区划依据」。
 
 **v2.1 的取舍与理由**
 

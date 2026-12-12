@@ -35,6 +35,7 @@ export function buildRegionMapOption(
   cities: RegionYieldItem[],
   selected: string | null,
   showLabels = true,
+  mapName: string = MAP_NAME,
 ): EChartsOption {
   const data = cities.map((city) => {
     const shortName = toShortName(city.official_name);
@@ -106,7 +107,7 @@ export function buildRegionMapOption(
     series: [
       {
         type: 'map',
-        map: MAP_NAME,
+        map: mapName,
         selectedMode: 'single',
         roam: false,
         // 地图吃满画布：太小会让大片留白抢走主视觉的分量

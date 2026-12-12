@@ -8,8 +8,9 @@
   调用方必须显式处理，避免用 0 或估算值把图表填满。
 
 数据替换方式：改这张 CSV 即可，字段保持 `level / region_code / region_name /
-short_name / year / yield_wan_t / note`。新增年份、补某个市州的逐年序列，
-都只是追加行，无需改代码。
+short_name / year / yield_wan_t / note / parent_code`。新增年份、补某个市州的
+逐年序列、录入下辖县产量，都只是追加行，无需改代码。
+（`parent_code` 只有 `level=county` 的行需要填，写所属市州的代码，如 220100。）
 """
 from __future__ import annotations
 
@@ -35,6 +36,12 @@ MISSING_NOTE = "该市数据尚未补入 CSV，暂标为未公布"
 
 # 延边州行政区划代码：逐年序列（2016—2025）补入 CSV 后，趋势问答会自动恢复
 YANBIAN_CODE = "222400"
+
+# 目前提供县级边界、可下钻的市州（前端 public/geo/counties_<code>.json 有边界才列在这里）
+DRILLABLE_CITY_CODES: tuple[str, ...] = ("220100", "220200", "220700", "220800")
+
+# 县级数据尚未录入时，界面上统一用这句话
+COUNTY_MISSING_NOTE = "县级产量尚未录入，录入后会自动出现在这里"
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,8 @@ class RegionYield:
     year: int
     yield_wan_t: float | None
     note: str
+    # 仅 level=county 时填写：所属市州的行政区划代码
+    parent_code: str = ""
 
     @property
     def published(self) -> bool:
@@ -107,6 +116,7 @@ def load_regions() -> tuple[RegionYield, ...]:
                     year=int((raw.get("year") or "0").strip()),
                     yield_wan_t=_parse_float(raw.get("yield_wan_t")),
                     note=(raw.get("note") or "").strip(),
+                    parent_code=(raw.get("parent_code") or "").strip(),
                 )
             )
     return tuple(rows)
@@ -159,6 +169,23 @@ def series(code: str) -> list[RegionYield]:
         if row.level == "city" and row.code == code and row.yield_wan_t is not None
     ]
     return sorted(rows, key=lambda row: row.year)
+
+
+def counties(parent_code: str, year: int) -> list[RegionYield]:
+    """某个市州下辖县的产量记录（按产量降序，未公布的排在后面）。
+
+    县的数量与名称以边界数据为准（前端渲染时用 GeoJSON 的县名），
+    这里只返回「CSV 里已经录入的县」——没录入就是空列表，不编造。
+    """
+    rows = [
+        row
+        for row in load_regions()
+        if row.level == "county" and row.parent_code == parent_code and row.year == year
+    ]
+    return sorted(
+        rows,
+        key=lambda row: (row.yield_wan_t is None, -(row.yield_wan_t or 0.0), row.name),
+    )
 
 
 def available_years() -> list[int]:

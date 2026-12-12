@@ -8,15 +8,32 @@ interface RegionRankProps {
   selected: string | null;
   onSelect: (name: string) => void;
   unit: string;
+  /** 标题：省级视图「市州排名」，县级视图「县级排名」 */
+  title?: string;
+  /** 无数据时的提示（如县级产量未录入） */
+  emptyHint?: string;
 }
 
-export default function RegionRank({ rows, selected, onSelect, unit }: RegionRankProps) {
+export default function RegionRank({
+  rows,
+  selected,
+  onSelect,
+  unit,
+  title = '市州排名',
+  emptyHint,
+}: RegionRankProps) {
   return (
     <div className="flex flex-col rounded-[12px] border border-border bg-surface">
       <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
-        <h2 className="text-[13px] font-medium text-text-primary">市州排名</h2>
+        <h2 className="text-[13px] font-medium text-text-primary">{title}</h2>
         <span className="text-[11.5px] text-text-faint">单位：{unit}</span>
       </div>
+
+      {emptyHint && rows.every((row) => !row.published) && (
+        <p className="border-b border-border px-3.5 py-2 text-[11.5px] leading-relaxed text-text-faint">
+          {emptyHint}
+        </p>
+      )}
 
       <ul className="px-2 py-1.5">
         {rows.map((row) => {

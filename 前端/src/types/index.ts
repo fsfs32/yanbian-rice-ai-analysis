@@ -146,6 +146,8 @@ export interface RegionYieldItem {
   rank: number | null;
   share_pct: number | null;
   note: string;
+  /** 是否有县级边界、可下钻到县（仅市州级有意义） */
+  drillable?: boolean;
 }
 
 /** 重点案例（延边州）逐年产量点 */
@@ -163,6 +165,19 @@ export interface RegionsResponse {
   cities: RegionYieldItem[];
   trend_region: string;
   trend: RegionTrendPoint[];
+  source: string;
+  note: string;
+}
+
+/** GET /api/regions/counties 的响应：某个市州下辖县的下钻数据 */
+export interface CountiesResponse {
+  parent_code: string;
+  parent_name: string;
+  year: number;
+  unit: string;
+  counties: RegionYieldItem[];
+  /** 是否已有县级边界、可在地图上展示 */
+  drillable: boolean;
   source: string;
   note: string;
 }

@@ -32,6 +32,16 @@ result  → 完整 AskResponse（含 usage，用于成本观测）
 | 口径 | 已公布市州按产量降序给出 `rank` 与 `share_pct`；未公布项 `published=false, yield_wan_t=null` |
 | 数据源 | `app/data/jilin_rice.csv` → `services/region_data.py`，与 `query_cities` 工具同源，有单测守着一致性 |
 
+下钻接口：
+
+| 项 | 说明 |
+|---|---|
+| 路径 | `GET /api/regions/counties?parent=220100&year=2025` |
+| 用途 | 某个市州下辖县的产量，同样不走模型 |
+| 响应 | `{ parent_code, parent_name, year, unit, counties[], drillable, source, note }` |
+| 口径 | 只返回 CSV 里**已录入**的县；未录入返回空数组 + 说明，`drillable` 表示是否有县级边界 |
+| 录入格式 | `county,220182,榆树市,榆树市,2025,42.10,,220100`（`parent_code` 填所属市州代码） |
+
 ## 技术栈
 
 | 层 | 技术 |
