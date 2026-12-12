@@ -195,6 +195,51 @@ class AskResponse(BaseModel):
         )
 
 # ---------------------------------------------------------------------------
+# 一张图（地图看板）数据：GET /api/regions
+# ---------------------------------------------------------------------------
+class RegionYieldItem(BaseModel):
+    """单个市州的产量条目。
+
+    ``yield_wan_t=None`` 表示官方未公布（如白山市未单列稻谷），
+    前端必须画成「未公布」，不能当 0 处理。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = PydanticField(..., description="展示名（延边州）")
+    official_name: str = PydanticField(..., description="行政全称（延边朝鲜族自治州），用于匹配地图边界")
+    code: str = PydanticField(..., description="行政区划代码")
+    yield_wan_t: float | None = PydanticField(default=None, description="产量（万吨），None 表示未公布")
+    published: bool = PydanticField(..., description="官方是否公布稻谷产量")
+    rank: int | None = PydanticField(default=None, description="按产量降序的排名，未公布为 None")
+    share_pct: float | None = PydanticField(default=None, description="占全省产量的百分比")
+    note: str = PydanticField(default="", description="口径备注")
+
+
+class RegionTrendPoint(BaseModel):
+    """重点案例（延边州）的逐年产量点，用于看板上的趋势小图。"""
+
+    year: int
+    yield_wan_t: float
+
+
+class RegionsResponse(BaseModel):
+    """地图看板的只读数据契约（不经过大模型，数字全部来自数据源）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    year: int
+    unit: str = "万吨"
+    province_yield: float | None = PydanticField(default=None, description="全省产量，None 表示未收录")
+    published_total: float = PydanticField(..., description="已公布市州的合计（八市州）")
+    cities: list[RegionYieldItem]
+    trend_region: str = "延边州"
+    trend: list[RegionTrendPoint] = PydanticField(default_factory=list)
+    source: str
+    note: str
+
+
+# ---------------------------------------------------------------------------
 # SSE 事件
 # ---------------------------------------------------------------------------
 class SseDelta(BaseModel):

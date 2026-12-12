@@ -10,21 +10,18 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from ..core.exceptions import ToolExecutionError
+from . import region_data
 
 
 # 2025 年吉林省各市州稻谷（水稻）产量，单位：万吨。
-# 来源：吉林省统计局统一发布的各市州《2025 年国民经济和社会发展统计公报》。
+# 数据不再硬编码在这里，统一由 app/data/jilin_rice.csv 提供（见 services/region_data.py），
+# 保证「地图」与「问答工具」读的是同一份口径。
 # 白山市的公报只公布谷物合计（24.94 万吨），未单列稻谷，故不纳入，避免用估算值充数。
 # 其余八市州合计 661.31 万吨，与全省 682.65 万吨的差额即白山等未单列部分，口径自洽。
 CITY_YIELD_2025: dict[str, float] = {
-    "长春市": 141.68,
-    "白城市": 189.18,
-    "松原市": 123.16,
-    "吉林市": 99.50,
-    "通化市": 38.20,
-    "四平市": 33.40,
-    "延边州": 21.85,
-    "辽源市": 14.34,
+    row.short_name: row.yield_wan_t
+    for row in region_data.city_yields(2025)
+    if row.yield_wan_t is not None
 }
 
 
@@ -42,6 +39,10 @@ class DataSource(ABC):
     @abstractmethod
     def query_cities(self, year: int = 2025) -> dict[str, Any]:
         """按市州查询吉林省稻谷产量（目前仅 2025 年有官方分市数据）。"""
+
+    @abstractmethod
+    def query_region_yields(self, year: int = 2025) -> dict[str, Any]:
+        """按市州返回产量明细（含未公布项），供地图与问答共用。"""
 
 
 class InMemoryRiceDataSource(DataSource):
@@ -92,24 +93,69 @@ class InMemoryRiceDataSource(DataSource):
 
 
     def query_cities(self, year: int = 2025) -> dict[str, Any]:
-        """返回按产量降序排列的各市州稻谷产量。"""
-        if int(year) != 2025:
+        """返回按产量降序排列的各市州稻谷产量（问答工具用，口径与地图一致）。
+
+        只给模型「已公布」的市州：未公布项没有数值，混进结果容易让模型
+        编一个数出来；白山未单列这件事交给 note 如实说明。
+        """
+        payload = self.query_region_yields(year)
+        payload["cities"] = [item for item in payload["cities"] if item["published"]]
+        return payload
+
+    def query_region_yields(self, year: int = 2025) -> dict[str, Any]:
+        """按市州返回指定年份的产量，含「未公布」项。
+
+        地图与问答共用这一个方法：published=False 的市州必须原样带出去，
+        让前端画成「未公布」而不是 0，也让模型知道这里没有数据。
+        """
+        year = int(year)
+        if year not in region_data.available_years():
             return {
-                "year": int(year),
+                "year": year,
                 "unit": "万吨",
                 "cities": [],
+                "province": None,
                 "note": "分市州数据目前只收录 2025 年，其它年份没有官方公布的分市产量",
-                "source": "吉林省统计局：各市州《2025年国民经济和社会发展统计公报》",
+                "source": region_data.SOURCE,
             }
 
-        items = sorted(CITY_YIELD_2025.items(), key=lambda kv: kv[1], reverse=True)
+        rows = region_data.city_yields(year)
+        published = sorted(
+            (row for row in rows if row.published),
+            key=lambda row: row.yield_wan_t or 0.0,
+            reverse=True,
+        )
+        total = region_data.published_total(year)
         return {
-            "year": 2025,
+            "year": year,
             "unit": "万吨",
-            "cities": [{"name": name, "yield": value} for name, value in items],
-            "note": (
-                "白山市的公报只公布谷物合计、未单列稻谷，因此未纳入；"
-                "其余八市州合计 661.31 万吨"
-            ),
-            "source": "吉林省统计局：各市州《2025年国民经济和社会发展统计公报》",
+            "province": region_data.province_yield(year),
+            "published_total": total,
+            "cities": [
+                {
+                    "name": row.short_name,
+                    "official_name": row.name,
+                    "code": row.code,
+                    "yield": row.yield_wan_t,
+                    "published": row.published,
+                    "rank": index + 1,
+                    "note": row.note,
+                }
+                for index, row in enumerate(published)
+            ]
+            + [
+                {
+                    "name": row.short_name,
+                    "official_name": row.name,
+                    "code": row.code,
+                    "yield": None,
+                    "published": False,
+                    "rank": None,
+                    "note": row.note,
+                }
+                for row in rows
+                if not row.published
+            ],
+            "note": region_data.PROVINCE_NOTE,
+            "source": region_data.SOURCE,
         }
