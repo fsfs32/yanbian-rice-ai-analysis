@@ -1,7 +1,7 @@
 // 地图视图（展示组件）：只负责注册地图、渲染 option 与转发点击
 // 边界数据从 public/geo/*.json 读取，随构建产物发布，离线也能显示
 // 同一组件同时服务省级地图与县级下钻：传入不同的 mapName / geoUrl 即可
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ReactEChartsCore from 'echarts-for-react/lib/core';
 import * as echarts from 'echarts/core';
 import { MapChart as EChartsMapChart } from 'echarts/charts';
@@ -74,16 +74,20 @@ const MapChart = memo(function MapChart({
   const [readyMap, setReadyMap] = useState<string | null>(null);
   const [failedMap, setFailedMap] = useState<string | null>(null);
   const [names, setNames] = useState<string[]>([]);
-  // 窄屏隐藏区域名：390px 下名字会互相压住，留白比糊成一团更好
-  const [wide, setWide] = useState(() =>
-    typeof window === 'undefined' ? true : window.innerWidth >= 720,
-  );
+  // 实测画布尺寸：吉林是东西向长条，只有按容器实际宽高算尺寸才能真正铺满，
+  // 写死百分比时要么上下留白、要么撑出画布被裁掉
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [canvas, setCanvas] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
-    const query = window.matchMedia('(min-width: 720px)');
-    const onChange = () => setWide(query.matches);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
+    const element = wrapRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) setCanvas({ width: rect.width, height: rect.height });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -111,22 +115,30 @@ const MapChart = memo(function MapChart({
     [items, names, missingNote],
   );
 
+  // ECharts 的 layoutSize 决定地图的「宽度」，高度按 aspectScale 跟随（吉林约 1.5:1）。
+  // 所以取「容器宽度」与「容器高度 × 1.5」的较小值，才能既不裁切、又填满高度。
+  // 容器够宽才显示区域名：390px 下名字会互相压住，留白比糊成一团更好
+  
+
+  const layoutSize = useMemo(() => {
+    const { width, height } = canvas;
+    if (width < 40 || height < 40) return '108%';
+    return Math.round(Math.min(width * 0.98, height * 1.5));
+  }, [canvas]);
+
   const option = useMemo(
-    () => buildRegionMapOption(merged, selected, wide, mapName),
-    [merged, selected, wide, mapName],
+    () => buildRegionMapOption(merged, selected, true, mapName, layoutSize),
+    [merged, selected, mapName, layoutSize],
   );
 
-  if (failedMap === mapName) {
-    return (
+  // 外层容器始终渲染，ResizeObserver 才能在加载态阶段就量到尺寸
+  const content =
+    failedMap === mapName ? (
       <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-1 rounded-[10px] bg-soft px-6 text-center">
         <p className="text-[13.5px] text-text-body">地图边界数据加载失败</p>
         <p className="text-[12px] text-text-faint">请确认 public/geo 下的边界文件存在，刷新后重试</p>
       </div>
-    );
-  }
-
-  if (readyMap !== mapName) {
-    return (
+    ) : readyMap !== mapName ? (
       <div className="flex h-full min-h-[260px] items-center justify-center rounded-[10px] bg-soft">
         <div className="flex flex-col items-center gap-2">
           <div className="flex gap-1.5" aria-hidden="true">
@@ -137,11 +149,7 @@ const MapChart = memo(function MapChart({
           <span className="text-[12.5px] text-text-faint">正在加载地图…</span>
         </div>
       </div>
-    );
-  }
-
-  return (
-    <div role="img" aria-label="稻谷产量分级设色地图" className="h-full w-full">
+    ) : (
       <ReactEChartsCore
         echarts={echarts}
         option={option}
@@ -154,6 +162,11 @@ const MapChart = memo(function MapChart({
         }}
         style={{ height: '100%', width: '100%' }}
       />
+    );
+
+  return (
+    <div ref={wrapRef} role="img" aria-label="稻谷产量分级设色地图" className="h-full w-full">
+      {content}
     </div>
   );
 });

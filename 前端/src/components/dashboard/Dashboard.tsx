@@ -209,7 +209,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       </div>
 
       <div className="flex flex-1 flex-col gap-3 md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_268px]">
-        <div className="flex min-h-[320px] flex-col rounded-[12px] border border-border bg-surface p-2.5">
+        <div className="flex min-h-[360px] flex-col rounded-[12px] border border-border bg-surface p-2.5 md:min-h-[460px]">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-1 pb-1">
             <span className="text-[12px] text-text-muted">
               <span className="text-text-faint">
@@ -262,7 +262,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
             </span>
           </div>
 
-          <div className="min-h-[240px] flex-1 xl:min-h-[300px]">
+          <div className="min-h-[240px] flex-1 md:min-h-[340px]">
             {failed && (
               <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-1 rounded-[10px] bg-soft px-6 text-center">
                 <p className="text-[13.5px] text-text-body">统计数据加载失败</p>
@@ -301,7 +301,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
           <p className="px-1 pt-1.5 text-[11px] leading-relaxed text-text-faint">{sourceNote}</p>
         </div>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
           <RegionRank
             rows={rows}
             selected={selected}

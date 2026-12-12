@@ -23,7 +23,7 @@ export default function RegionRank({
   emptyHint,
 }: RegionRankProps) {
   return (
-    <div className="flex flex-col rounded-[12px] border border-border bg-surface">
+    <div className="flex min-h-0 flex-1 flex-col rounded-[12px] border border-border bg-surface">
       <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
         <h2 className="text-[13px] font-medium text-text-primary">{title}</h2>
         <span className="text-[11.5px] text-text-faint">单位：{unit}</span>
@@ -35,7 +35,7 @@ export default function RegionRank({
         </p>
       )}
 
-      <ul className="px-2 py-1.5">
+      <ul className="max-h-[380px] min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
         {rows.map((row) => {
           const active = row.name === selected;
           return (

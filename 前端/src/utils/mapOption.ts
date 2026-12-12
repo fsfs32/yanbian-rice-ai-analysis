@@ -36,6 +36,8 @@ export function buildRegionMapOption(
   selected: string | null,
   showLabels = true,
   mapName: string = MAP_NAME,
+  /** 地图在画布里的尺寸：传像素值时按容器实测尺寸铺满，不传则退回百分比 */
+  layoutSize: number | string = '108%',
 ): EChartsOption {
   const data = cities.map((city) => {
     const shortName = toShortName(city.official_name);
@@ -44,7 +46,8 @@ export function buildRegionMapOption(
       name: city.official_name,
       value,
       selected: shortName === selected,
-      label: { color: labelColor(value) },
+      // item 级 label 会覆盖 series 级设置，只写 color 时要用 showLabels 显式控制
+      ...(showLabels ? { label: { color: labelColor(value) } } : {}),
       ...(value === null
         ? {
             itemStyle: {
@@ -112,7 +115,7 @@ export function buildRegionMapOption(
         roam: false,
         // 地图吃满画布：太小会让大片留白抢走主视觉的分量
         layoutCenter: ['50%', '50%'],
-        layoutSize: '108%',
+        layoutSize,
         aspectScale: 0.85,
         cursor: 'pointer',
         // 首次出现时按市州错开一点，读起来像地图"逐块点亮"，不是整块闪现
