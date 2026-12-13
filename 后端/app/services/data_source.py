@@ -12,7 +12,6 @@ from typing import Any
 from ..core.exceptions import ToolExecutionError
 from . import region_data
 
-
 # 2025 年吉林省各市州稻谷（水稻）产量，单位：万吨。
 # 数据不再硬编码在这里，统一由 app/data/jilin_rice.csv 提供（见 services/region_data.py），
 # 保证「地图」与「问答工具」读的是同一份口径。

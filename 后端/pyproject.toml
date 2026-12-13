@@ -1,0 +1,26 @@
+[project]
+name = "jilin-rice-ai-backend"
+version = "2.2.0"
+description = "吉林省水稻产量与病害监测 · AI 数据分析服务"
+requires-python = ">=3.12"
+
+[tool.ruff]
+# 与前端 ESLint 对齐：统一的行长、目标版本、排除目录
+line-length = 100
+target-version = "py312"
+exclude = [
+    ".venv",
+    "__pycache__",
+    "logs",
+]
+
+[tool.ruff.lint]
+# E/F 基础错误，W 警告，I 导入排序，UP 语法现代化，B 常见陷阱
+select = ["E", "F", "W", "I", "UP", "B"]
+# E501（行长）交由格式化器处理，避免与 line-length 重复告警；
+# UP042 要求改用 StrEnum，但 Pydantic 模型里 str+Enum 是兼容性更广的惯用写法，保留
+ignore = ["E501", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+# 测试文件允许 assert 与长函数
+"tests/*" = ["B011"]
