@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import json
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -31,10 +31,11 @@ _data_source = InMemoryRiceDataSource()
 _retriever = RagRetriever(KNOWLEDGE_DOCUMENTS)
 _tools = build_tool_registry(_data_source, _retriever)
 _llm = LlmClient()
-# 没配密钥就直接走演示模式：用内置数据与知识库按问题类型作答，
-# 而不是让请求失败后由前端兜一张固定的产量趋势图。
-_demo = None if settings.llm_api_key.strip() else DemoAnswerer(_data_source, _retriever)
-_agent = AnalysisAgent(_llm, _tools, demo=_demo)
+# 无密钥时全程走演示模式；有密钥时仅作为「模型失败补图」的降级引擎。
+# 两种角色共用同一个确定性应答器，数据口径与工具一致，避免两套数字。
+_demo_answerer = DemoAnswerer(_data_source, _retriever)
+_demo = None if settings.llm_api_key.strip() else _demo_answerer
+_agent = AnalysisAgent(_llm, _tools, demo=_demo, fallback=_demo_answerer)
 
 
 @router.post("/ask", response_model=None)

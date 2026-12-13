@@ -15,8 +15,9 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator
+from typing import Any
 
 from ..core.exceptions import ToolExecutionError
 from ..schemas import AgentStep, AskRequest, AskResponse, StepPhase
@@ -115,12 +116,17 @@ class AnalysisAgent:
         llm: LlmClient,
         tools: ToolRegistry,
         demo: DemoAnswerer | None = None,
+        fallback: DemoAnswerer | None = None,
     ) -> None:
         self._llm = llm
         self._tools = tools
         # 注入后即表示运行在演示模式（未配置 LLM_API_KEY），全程不调用大模型。
         # 用「显式注入」而不是在 Agent 里读全局配置，测试无需改环境变量也能覆盖两种形态。
         self._demo = demo
+        # 降级兜底：真实模型模式下，若模型没产出有效图表（labels 为空），
+        # 用同一份数据源按问题类型补图。与 demo 的区别是它只在模型失败时介入，
+        # 模型正常时完全不参与，因此不改变「工具取数 + 模型组织结论」的主链路。
+        self._fallback = fallback
 
     async def analyze(self, request: AskRequest) -> AnalysisResult:
         if self._demo is not None and request.csv is None:
@@ -186,6 +192,7 @@ class AnalysisAgent:
         )
 
         response = await self._validate_with_retry(messages, answer)
+        response = self._maybe_fallback(request, response)
 
         if response.labels:
             steps.append(
@@ -343,6 +350,8 @@ class AnalysisAgent:
 
         # 校验 + 纠错兜底（失败时会再发起一次非流式调用）
         response = await self._validate_with_retry(messages, answer)
+        # 模型没出图但属数据类问题时，用确定性引擎补图，保证用户永远看得到图
+        response = self._maybe_fallback(request, response)
 
         # 数字核对：回答里出现的吨位数字，必须能在工具返回里找到出处
         if tool_rounds:
@@ -657,3 +666,37 @@ class AnalysisAgent:
         if isinstance(summary, str) and summary.strip():
             return AskResponse.text_only(summary.strip()[:800])
         return AskResponse.text_only("抱歉，本次分析未能生成有效图表，请换一种问法重试。")
+
+    def _maybe_fallback(self, request: AskRequest, response: AskResponse) -> AskResponse:
+        """模型没出图时，用确定性引擎补一张图（仅对数据类问题生效）。
+
+        这不是「绕过模型」：模型正常产出图表时本方法直接返回原响应、完全不介入。
+        只有当模型多轮后仍未提交有效 labels/values（常见于第三方代理的
+        Function Calling 不稳定）时，才按同一份数据源、同一套口径重新组织图表，
+        保证「用户永远看得到图」，同时保留模型在标题等字段上已给出的信息。
+
+        纯知识类问题（如稻病防治）本就不该出图：此时兜底引擎返回的同样是纯文字，
+        直接沿用模型原文，不会被硬塞一张无关的图。
+        """
+        if self._fallback is None or request.csv is not None:
+            return response
+        if response.labels:
+            return response  # 模型已给出图表，无需兜底
+
+        try:
+            stub = self._fallback.answer(request)
+        except Exception:  # noqa: BLE001  兜底自身失败绝不能影响主链路
+            return response
+        stub_response = stub.response
+        if not stub_response.labels:
+            # 兜底引擎也认为此题不出图（纯知识/政策类），保留模型的文字结论
+            return response
+
+        # 数据类问题：用兜底图表数据，标题/小结优先沿用模型已生成的文本（若非空）
+        return stub_response.model_copy(
+            update={
+                "summary": (response.summary.strip() or stub_response.summary)
+                if response.summary
+                else stub_response.summary
+            }
+        )

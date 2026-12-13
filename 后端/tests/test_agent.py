@@ -123,3 +123,70 @@ def test_data_query_then_answer_two_calls() -> None:
         "computing",
         "rendering",
     ]
+
+
+def _run_with_fallback(request: AskRequest, llm):
+    """带降级引擎的 Agent：模拟真实模型失败时用确定性引擎补图。"""
+    from app.services.demo import DemoAnswerer
+    from app.services.rag import KNOWLEDGE_DOCUMENTS, RagRetriever
+
+    data = InMemoryRiceDataSource()
+    retriever = RagRetriever(KNOWLEDGE_DOCUMENTS)
+    agent = AnalysisAgent(
+        llm,
+        build_tool_registry(data, retriever),
+        fallback=DemoAnswerer(data, retriever),
+    )
+    return asyncio.run(agent.analyze(request))
+
+
+def test_fallback_fills_chart_when_model_returns_empty() -> None:
+    """模型只吐文字没出图（数据类问题）时，兜底补一张图，labels 非空。"""
+    chitchat = {
+        "choices": [{"message": {"content": "正在查询延边州产量数据……", "tool_calls": []}}]
+    }
+    llm = FakeLlm([chitchat, chitchat])
+
+    result = _run_with_fallback(AskRequest(question="2016 到 2025 年产量趋势"), llm)
+
+    assert result.response.labels, "数据类问题应被兜底补齐图表"
+    assert len(result.response.values) == len(result.response.labels)
+
+
+def test_fallback_does_not_force_chart_for_knowledge_question() -> None:
+    """知识类问题（稻瘟病防治）本不该出图，兜底不得硬塞图表。"""
+    chitchat = {
+        "choices": [{"message": {"content": "请查阅当地农技部门发布的防治指南。", "tool_calls": []}}]
+    }
+    llm = FakeLlm([chitchat, chitchat])
+
+    result = _run_with_fallback(AskRequest(question="稻瘟病怎么防治"), llm)
+
+    assert result.response.labels == [], "知识类问题不应被兜底塞图"
+
+
+def test_fallback_keeps_model_answer_when_chart_present() -> None:
+    """模型已正常出图时，兜底完全不介入，保留模型自己的数据。"""
+    llm = FakeLlm(
+        [
+            _submit(
+                {
+                    "chart_config": {
+                        "chart_type": "bar",
+                        "x_field": "city",
+                        "y_field": "yield",
+                        "title": "对比",
+                    },
+                    "labels": ["长春市"],
+                    "values": [141.68],
+                    "summary": "长春市 141.68 万吨",
+                    "source": "统计公报",
+                }
+            )
+        ]
+    )
+
+    result = _run_with_fallback(AskRequest(question="各市州产量对比"), llm)
+
+    assert result.response.labels == ["长春市"]
+    assert result.response.values == [141.68]
