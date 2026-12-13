@@ -1,16 +1,20 @@
 // 对话栏（辅助角色）：桌面端常驻右侧，窄屏变为抽屉
 // 复用原有 useChat / MessageBubble / InputBar 全部能力，只是换了容器与信息密度
-import { useEffect } from 'react';
-import { MessageSquare, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Camera, MessageSquare, PanelRightClose, PanelRightOpen, X } from 'lucide-react';
 import type { ChatMessage, ChatStatus, CsvDataset, RetryHandler, SendQuestion } from '../types';
 import MessageBubble from './MessageBubble';
 import ErrorBubble from './ErrorBubble';
 import DatasetBanner from './DatasetBanner';
 import InputBar from './InputBar';
+import PhotoDiagnose from './PhotoDiagnose';
 
 interface AssistantRailProps {
   /** 窄屏抽屉是否展开；桌面端忽略此值，始终展示 */
   open: boolean;
+  /** 桌面端是否已收起为左侧细条（窄屏不使用） */
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   onClose: () => void;
   messages: ChatMessage[];
   status: ChatStatus;
@@ -41,6 +45,8 @@ const STAGE_TEXT: Record<Exclude<ChatStatus, 'idle' | 'done'>, string> = {
 
 export default function AssistantRail({
   open,
+  collapsed,
+  onToggleCollapse,
   onClose,
   messages,
   status,
@@ -62,6 +68,8 @@ export default function AssistantRail({
     };
   }, [open]);
 
+  const [photoOpen, setPhotoOpen] = useState(false);
+
   const lastSteps = [...messages].reverse().find((message) => message.role === 'assistant')?.steps;
   const running = status !== 'idle' && status !== 'done';
   const latestStep = lastSteps?.[lastSteps.length - 1];
@@ -76,11 +84,30 @@ export default function AssistantRail({
         />
       )}
 
+      {collapsed && (
+        <aside
+          aria-label="AI 助手（已收起）"
+          className="hidden w-12 shrink-0 flex-col items-center gap-3 border-l border-border bg-canvas pt-4 lg:flex"
+        >
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="展开 AI 助手"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary"
+          >
+            <PanelRightOpen size={15} aria-hidden="true" />
+          </button>
+          <span className="text-[11px] text-text-muted [writing-mode:vertical-rl]">AI 助手</span>
+        </aside>
+      )}
+
       <aside
         aria-label="AI 问答（辅助解读）"
         className={`${
           open ? 'flex' : 'hidden'
-        } fixed inset-y-0 right-0 z-40 w-full max-w-[430px] flex-col border-l border-border bg-canvas lg:static lg:z-auto lg:flex lg:w-[380px] lg:max-w-none lg:shrink-0`}
+        } ${
+          collapsed ? 'lg:hidden' : 'lg:flex'
+        } fixed inset-y-0 right-0 z-40 w-full max-w-[430px] flex-col border-l border-border bg-canvas lg:static lg:z-auto lg:w-[380px] lg:max-w-none lg:shrink-0`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
           <div className="flex items-center gap-2">
@@ -90,15 +117,54 @@ export default function AssistantRail({
               辅助解读
             </span>
           </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="收起 AI 助手"
+              title="收起 AI 助手"
+              className="hidden rounded-[8px] p-1.5 text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary lg:inline-flex"
+            >
+              <PanelRightClose size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭问答栏"
+              className="rounded-[8px] p-1.5 text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary lg:hidden"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-2">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="关闭问答栏"
-            className="rounded-[8px] p-1.5 text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary lg:hidden"
+            onClick={() => setPhotoOpen((value) => !value)}
+            aria-expanded={photoOpen}
+            aria-controls="photo-diagnose-panel"
+            className={`flex items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-[12px] transition-colors duration-150 ${
+              photoOpen
+                ? 'bg-soft text-text-primary'
+                : 'text-text-muted hover:bg-soft hover:text-text-primary'
+            }`}
           >
-            <X size={16} aria-hidden="true" />
+            <Camera size={14} aria-hidden="true" />
+            拍照识别病虫害
           </button>
+          <span className="text-[10.5px] text-text-faint">视觉 + 知识库</span>
         </div>
+
+        {photoOpen && (
+          <PhotoDiagnose
+            onClose={() => setPhotoOpen(false)}
+            onAsk={(question) => {
+              onSend(question);
+              setPhotoOpen(false);
+            }}
+          />
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {messages.length === 0 ? (
@@ -122,6 +188,18 @@ export default function AssistantRail({
               <p className="mt-3 text-[11.5px] leading-relaxed text-text-faint">
                 也可以先点地图上的市州，再问这个市的具体情况。
               </p>
+
+              <button
+                type="button"
+                onClick={() => setPhotoOpen(true)}
+                className="mt-3 flex w-full items-center gap-2 rounded-[8px] border border-dashed border-border px-2.5 py-2 text-left text-[12px] text-text-body transition-colors duration-150 hover:bg-soft hover:text-text-primary"
+              >
+                <Camera size={14} className="shrink-0 text-text-muted" aria-hidden="true" />
+                <span>
+                  不确定水稻得了什么病？
+                  <span className="text-text-muted">拍张照片让 AI 初筛</span>
+                </span>
+              </button>
 
               <details className="mt-4 rounded-[10px] bg-soft px-3 py-2">
                 <summary className="cursor-pointer list-none text-[11.5px] text-text-muted marker:hidden">

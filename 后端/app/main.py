@@ -54,10 +54,11 @@ register_exception_handlers(app)
 # ---------------------------------------------------------------------------
 # 路由
 # ---------------------------------------------------------------------------
-from .api.routes import ask, regions  # noqa: E402  # 延迟导入，避免循环依赖
+from .api.routes import ask, diagnose, regions  # noqa: E402  # 延迟导入，避免循环依赖
 
 app.include_router(ask.router)
 app.include_router(regions.router)
+app.include_router(diagnose.router)
 
 
 @app.get("/health", tags=["system"])

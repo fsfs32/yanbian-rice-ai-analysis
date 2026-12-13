@@ -49,6 +49,15 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 20.0
     llm_max_retries: int = 2
 
+    # ------------------------------------------------------------------
+    # 视觉模型（拍照识别病虫害，OpenAI 兼容协议）
+    # 密钥与正文模型分开配置：可指向不同的服务商或不同的 Key
+    # ------------------------------------------------------------------
+    vision_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    vision_api_key: str = ""
+    vision_model: str = "qwen3-vl-plus"
+    vision_timeout_seconds: float = 45.0
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_cors(cls, value: object) -> object:
