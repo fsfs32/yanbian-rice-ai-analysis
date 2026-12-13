@@ -18,17 +18,38 @@ from fastapi import APIRouter, Query
 from ...core.exceptions import AppError
 from ...schemas import (
     CountiesResponse,
+    RegionsResponse,
     RegionTrendPoint,
     RegionYieldItem,
-    RegionsResponse,
     YearsResponse,
 )
-from ...services.data_source import InMemoryRiceDataSource
 from ...services import region_data
+from ...services.data_source import InMemoryRiceDataSource
 
 router = APIRouter(prefix="/api", tags=["regions"])
 
 _datasource = InMemoryRiceDataSource()
+
+
+def _county_note(parent_code: str, parent_name: str, year: int, has_items: bool) -> str:
+    """县级视图的数据口径说明：既解释来源，也解释县区合计与全市的差额。"""
+    if not has_items:
+        return region_data.county_pending_note(parent_code, year)
+
+    parts = [f"县产量来自《吉林统计年鉴》各市县表；占比以{parent_name} {year} 年产量为分母"]
+    if year >= 2021:
+        parts.append("市辖区按合计公布，未分列各区")
+    elif parent_code in {"220100", "220200", "220300", "220500"}:
+        parts.append("开发区在年鉴中单列，县区合计小于全市")
+    if parent_code == "220100" and year <= 2019:
+        parts.append("公主岭市当年计入四平市")
+    elif parent_code == "220300" and year <= 2019:
+        parts.append("全市合计含公主岭市")
+    elif parent_code == "220500" and year <= 2019:
+        parts.append("全市合计含梅河口市")
+    elif parent_code == "220500" and year >= 2020:
+        parts.append("梅河口市为省直管县，未计入全市")
+    return "；".join(parts)
 
 
 @router.get("/regions/counties", response_model=CountiesResponse)
@@ -71,17 +92,16 @@ async def counties(
             )
         )
 
-    drillable = parent in region_data.DRILLABLE_CITY_CODES
-    note = (
-        region_data.COUNTY_MISSING_NOTE
-        if not items
-        else f"县产量来自各县（市、区）统计公报；占全市比重以本市 {int(year)} 年产量为分母"
-    )
+    # 九市州都有县级边界；只要录入过任一年份的县级数据就允许下钻。
+    # 当年未公布时由 note 说明「待年鉴公布」，而不是把入口关掉。
+    drillable = parent in region_data.DRILLABLE_CITY_CODES and region_data.has_county_data(parent)
+    note = _county_note(parent, spec.short_name, int(year), bool(items))
     return CountiesResponse(
         parent_code=spec.code,
         parent_name=spec.short_name,
         year=int(year),
         counties=items,
+        available_years=region_data.county_years(parent),
         drillable=drillable,
         source=region_data.SOURCE,
         note=note,
@@ -121,7 +141,8 @@ async def regions(
                 rank=item.get("rank"),
                 share_pct=share,
                 note=item.get("note", ""),
-                drillable=item["code"] in region_data.DRILLABLE_CITY_CODES,
+                drillable=item["code"] in region_data.DRILLABLE_CITY_CODES
+                and region_data.has_county_data(item["code"]),
             )
         )
 

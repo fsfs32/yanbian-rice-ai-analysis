@@ -1,6 +1,5 @@
-// 地图视图（展示组件）：只负责注册地图、渲染 option 与转发点击
-// 边界数据从 public/geo/*.json 读取，随构建产物发布，离线也能显示
-// 同一组件同时服务省级地图与县级下钻：传入不同的 mapName / geoUrl 即可
+// 地图视图（展示组件）：只负责注册地图、渲染 option 与转发点击/双击
+// 单击 = 选中，双击 = 下钻（由父组件判断该市州是否已录入县级数据）
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ReactEChartsCore from 'echarts-for-react/lib/core';
 import * as echarts from 'echarts/core';
@@ -114,22 +113,31 @@ interface MapChartProps {
   /** 当前选中的区域短名，null 表示未选 */
   selected: string | null;
   onSelect: (name: string) => void;
+  /** 双击区域：已录入县级数据的市州进入县级视图 */
+  onDrill?: (name: string) => void;
   mapName: string;
   geoUrl: string;
   /** 边界加载完成后回调区域名列表，供右侧排名在无数据时也能列出区域 */
   onRegionsLoaded?: (names: string[]) => void;
   /** 未录入数据的区域使用的提示文案 */
   missingNote: string;
+  /** 占比分母的层级名称：省级「全省」、县级「全市 / 全州」 */
+  scopeLabel?: string;
+  /** 县级视图在区域名下方显示产量，弥补浅色档位难分辨 */
+  showValues?: boolean;
 }
 
 const MapChart = memo(function MapChart({
   items,
   selected,
   onSelect,
+  onDrill,
   mapName,
   geoUrl,
   onRegionsLoaded,
   missingNote,
+  scopeLabel = '全省',
+  showValues = false,
 }: MapChartProps) {
   // 记录「哪张地图已经注册好了」：切换省份/县级地图时，注册完成前不能渲染图表，
   // 否则 ECharts 会先拿着未注册的地图名去渲染，直接抛「Map xxx not exists」
@@ -189,8 +197,17 @@ const MapChart = memo(function MapChart({
   }, [canvas, mapAspect]);
 
   const option = useMemo(
-    () => buildRegionMapOption(merged, selected, true, mapName, layoutSize),
-    [merged, selected, mapName, layoutSize],
+    () =>
+      buildRegionMapOption(
+        merged,
+        selected,
+        true,
+        mapName,
+        layoutSize,
+        scopeLabel,
+        showValues,
+      ),
+    [merged, selected, mapName, layoutSize, scopeLabel, showValues],
   );
 
   // 外层容器始终渲染，ResizeObserver 才能在加载态阶段就量到尺寸
@@ -222,6 +239,9 @@ const MapChart = memo(function MapChart({
         onEvents={{
           click: (params: { name?: string }) => {
             if (params.name) onSelect(toShortName(params.name));
+          },
+          dblclick: (params: { name?: string }) => {
+            if (params.name && onDrill) onDrill(toShortName(params.name));
           },
         }}
         style={{ height: '100%', width: '100%' }}

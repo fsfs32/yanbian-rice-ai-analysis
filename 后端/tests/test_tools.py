@@ -16,8 +16,8 @@ def registry() -> ToolRegistry:
 def test_query_yield_returns_yanbian_series(registry: ToolRegistry) -> None:
     result = registry.execute("query_yield", {"start_year": 2020, "end_year": 2021})
     assert result["rows"] == [
-        {"year": 2020, "yield": 24.22, "revenue": 6.3},
-        {"year": 2021, "yield": 25.22, "revenue": 6.56},
+        {"year": 2020, "yield": 24.2218, "revenue": 6.3},
+        {"year": 2021, "yield": 25.223, "revenue": 6.56},
     ]
 
 
@@ -30,9 +30,9 @@ def test_query_yield_empty_range(registry: ToolRegistry) -> None:
 def test_query_statistics(registry: ToolRegistry) -> None:
     result = registry.execute("query_statistics", {"field": "yield"})
     assert result["count"] == 10
-    assert result["min"] == 17.4
-    assert result["max"] == 25.22
-    assert result["mean"] == 22.17
+    assert result["min"] == 17.3511
+    assert result["max"] == 25.223
+    assert result["mean"] == 22.41
     assert result["trend"] == "上升"
 
 

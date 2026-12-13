@@ -9,12 +9,12 @@ import type { AskResponse } from '../types';
 
 export const LABELS: number[] = [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
 
-export const VALUES: number[] = [17.4, 19.7, 21.91, 24.09, 24.22, 25.22, 22.78, 22.62, 21.93, 21.85];
+export const VALUES: number[] = [17.35, 22.14, 21.91, 24.09, 24.22, 25.22, 22.78, 22.62, 21.93, 21.85];
 
 // 产值估算（亿元），用于组合图第二序列，与后端 data_source 保持一致
-export const REVENUE_VALUES: number[] = [4.52, 5.12, 5.7, 6.26, 6.3, 6.56, 5.92, 5.88, 5.7, 5.68];
+export const REVENUE_VALUES: number[] = [4.51, 5.76, 5.7, 6.26, 6.3, 6.56, 5.92, 5.88, 5.7, 5.68];
 
-const SOURCE = '延边州历年《国民经济和社会发展统计公报》';
+const SOURCE = '延边州历年《国民经济和社会发展统计公报》及《吉林统计年鉴》';
 
 const WEATHER = /降水|温度|气温|气象|降雨|天气|湿度|日照/;
 const GREETING = /^(你好|您好|哈喽|hello|hi|嗨|在吗|谢谢|多谢|感谢)[!！。.~～,，\s]*$/i;

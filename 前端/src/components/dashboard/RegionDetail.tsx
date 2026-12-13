@@ -1,4 +1,4 @@
-// 选中市州明细（展示组件）：产量、排名、占全省比重、与上一名差距，并提供「问 AI」入口
+// 选中市州明细（展示组件）：产量、排名、占全省/全州比重、与上一名差距，并提供「问 AI」入口
 // 未公布市州单独走一条说明文案，不给数字（白山市只公布谷物合计）
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { RegionYieldItem } from '../../types';
@@ -10,11 +10,14 @@ interface RegionDetailProps {
   year: number;
   /** 与上一名的差距；第 1 名或未公布时为 null */
   gap: { target: string; gap: number } | null;
+  /** 把问题交给对话栏（辅助解读入口） */
   onAsk: (question: string) => void;
-  /** 有县级边界时提供下钻入口：单击仍是选中，下钻只走这个按钮 */
+  /** 显式下钻入口（触屏与键盘用户不依赖双击） */
   onDrill?: () => void;
-  /** 下钻按钮的主语，如「查看下辖县」 */
+  /** 可下钻时的操作提示（省级视图显示，县级视图不传） */
   drillHint?: string;
+  /** 占比分母的层级名称：省级「全省」、市州级「全市 / 全州」 */
+  scopeLabel?: string;
 }
 
 export default function RegionDetail({
@@ -23,7 +26,8 @@ export default function RegionDetail({
   gap,
   onAsk,
   onDrill,
-  drillHint = '查看下辖县',
+  drillHint,
+  scopeLabel = '全省',
 }: RegionDetailProps) {
   if (!city) {
     return (
@@ -34,7 +38,7 @@ export default function RegionDetail({
   }
 
   const askQuestion = city.published
-    ? `${city.name} ${year} 年稻谷产量 ${formatWan(city.yield_wan_t)} 万吨，占全省 ${
+    ? `${city.name} ${year} 年稻谷产量 ${formatWan(city.yield_wan_t)} 万吨，占${scopeLabel} ${
         city.share_pct?.toFixed(1) ?? '—'
       }%，为什么是这个水平？有哪些影响因素？`
     : `${city.name} ${year} 年没有可用的产量数据，统计口径上是什么原因？`;
@@ -71,7 +75,9 @@ export default function RegionDetail({
           {city.published && <span className="pb-0.5 text-[11.5px] text-text-muted">万吨</span>}
         </div>
         {city.share_pct !== null && (
-          <span className="pb-0.5 text-[11.5px] text-text-faint">占全省 {city.share_pct.toFixed(1)}%</span>
+          <span className="pb-0.5 text-[11.5px] text-text-muted">
+            占{scopeLabel} {city.share_pct.toFixed(1)}%
+          </span>
         )}
       </div>
 
@@ -81,7 +87,7 @@ export default function RegionDetail({
             落后{gap.target} <span className="tabular-nums">{gap.gap.toFixed(2)}</span> 万吨
           </p>
         )}
-        {city.note && <p className="text-text-faint">{city.note}</p>}
+        {city.note && <p className="text-text-muted">{city.note}</p>}
       </div>
 
       <button
@@ -93,15 +99,19 @@ export default function RegionDetail({
         <ArrowUpRight size={13} aria-hidden="true" />
       </button>
 
-      {onDrill && (
+      {city.drillable && onDrill && (
         <button
           type="button"
           onClick={onDrill}
-          className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-[8px] bg-primary-soft px-3 py-1.5 text-[12px] text-text-primary transition-colors duration-150 hover:bg-soft"
+          className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-[8px] bg-primary-soft px-3 py-1.5 text-[12px] text-text-body transition-colors duration-150 hover:bg-soft hover:text-text-primary"
         >
-          {drillHint}
+          查看下辖县
           <ChevronRight size={13} aria-hidden="true" />
         </button>
+      )}
+
+      {city.drillable && drillHint && (
+        <p className="mt-1.5 text-[11px] text-text-muted">{drillHint}</p>
       )}
     </div>
   );

@@ -9,6 +9,7 @@ import {
   SELECTED_COLOR,
   UNPUBLISHED_COLOR,
   UNPUBLISHED_DECAL,
+  levelColor,
   toShortName,
 } from './mapTheme';
 
@@ -66,16 +67,34 @@ export function buildRegionMapOption(
   mapName: string = MAP_NAME,
   /** 地图在画布里的尺寸：传像素值时按容器实测尺寸铺满，不传则退回百分比 */
   layoutSize: number | string = '108%',
+  /** 占比分母的层级名称：省级「全省」、县级「全市 / 全州」 */
+  scopeLabel = '全省',
+  /** 是否在区域名下方显示产量数值（县级视图用，弥补浅色档位难分辨） */
+  showValues = false,
 ): EChartsOption {
   const data = cities.map((city) => {
     const shortName = toShortName(city.official_name);
     const value = city.published ? city.yield_wan_t : null;
+    // ECharts 地图默认的 hover/选中填充是金色，会盖掉分级色阶。
+    // 每个区域显式带上自己的填色，保证强调态仍能读出产量档位。
+    const stateFill = value === null ? UNPUBLISHED_COLOR : levelColor(value);
     return {
       name: city.official_name,
       value,
       selected: shortName === selected,
       // item 级 label 会覆盖 series 级设置，只写 color 时要用 showLabels 显式控制
-      ...(showLabels ? { label: labelStyle(value) } : {}),
+      ...(showLabels
+        ? {
+            label: {
+              ...labelStyle(value),
+              ...(showValues && value !== null
+                ? { formatter: `${shortName}\n${value.toFixed(1)}` }
+                : {}),
+            },
+          }
+        : {}),
+      emphasis: { itemStyle: { areaColor: stateFill } },
+      select: { itemStyle: { areaColor: stateFill } },
       ...(value === null
         ? {
             itemStyle: {
@@ -110,7 +129,7 @@ export function buildRegionMapOption(
           return `${city.name}<br/>稻谷产量未公布<br/><span style="color:#6b7280">${city.note}</span>`;
         }
         const rank = city.rank ? `全省第 ${city.rank}` : '';
-        const share = city.share_pct !== null ? `占全省 ${city.share_pct.toFixed(1)}%` : '';
+        const share = city.share_pct !== null ? `占${scopeLabel} ${city.share_pct.toFixed(1)}%` : '';
         return [
           `${city.name} · ${city.yield_wan_t?.toFixed(2)} 万吨`,
           [rank, share].filter(Boolean).join(' · '),
@@ -169,9 +188,9 @@ export function buildRegionMapOption(
         },
         select: {
           label: { show: true, fontWeight: 500, color: '#5a3d0e' },
-          // 选中态用淡金填色 + 金色描边：明确是「被选中」，又不会和绿色色阶争解释权
+          // 选中态只加金色描边与阴影，保留原本的分级填色：
+          // 否则最高产市州会被误读成「橙色档」，色阶含义就乱了
           itemStyle: {
-            areaColor: '#f3d9a4',
             borderColor: SELECTED_COLOR,
             borderWidth: 2,
             shadowColor: 'rgba(217, 164, 65, 0.45)',

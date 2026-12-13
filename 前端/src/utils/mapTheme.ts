@@ -39,7 +39,7 @@ export interface MapLevel {
  *  最高档刻意加深，把「40—100」与「100—150」两档的差距拉开，
  *  否则相邻两档在白底上几乎读不出区别。 */
 export const MAP_LEVELS: readonly MapLevel[] = [
-  { label: '20 万吨以下', min: 0, max: 20, color: '#eef4e4' },
+  { label: '20 万吨以下', min: 0, max: 20, color: '#e3eed0' },
   { label: '20 — 40 万吨', min: 20, max: 40, color: '#d5e6bd' },
   { label: '40 — 100 万吨', min: 40, max: 100, color: '#aecd85' },
   { label: '100 — 150 万吨', min: 100, max: 150, color: '#7ba85a' },

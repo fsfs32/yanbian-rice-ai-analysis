@@ -21,13 +21,15 @@ from pathlib import Path
 
 # 数据来源：各市州《国民经济和社会发展统计公报》，全省产量取省统计局口径。
 # 白山市 2025 年只公布谷物合计，未单列稻谷，故 yield 为空，不参与排名与合计。
-SOURCE = "吉林省统计局：各市州《国民经济和社会发展统计公报》（2016—2025 年）"
+SOURCE = "吉林省统计局：各市州《国民经济和社会发展统计公报》及《吉林统计年鉴》（2016—2025 年）"
 
 # 全省口径与「已公布市州合计」的差额，页面上必须显式说明来源
 PROVINCE_NOTE = (
-    "全省产量为省统计局口径；分市州合计与全省存在差额，主要来自省直管县梅河口市"
-    "未计入各市州公报，以及 2020 年公主岭市由四平市划归长春市等统计口径调整。"
-    "当年公报未公布绝对量的市州标为「未公布」，不计入已公布合计。"
+    "全省产量为省统计局口径；2017 年起分市州采用《吉林统计年鉴》最终核实数。"
+    "2016 年差额主要来自省属农场等未分市部分；2020 年起差额主要为省直管县梅河口市"
+    "未计入通化市（2025 年白山市只公布谷物合计，也未计入）。"
+    "公主岭市 2020 年由四平市划归长春市。当年未公布绝对量的市州标为「未公布」，"
+    "不计入已公布合计。"
 )
 
 _DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "jilin_rice.csv"
@@ -38,8 +40,19 @@ MISSING_NOTE = "该年份暂无官方公布的产量数据"
 # 延边州行政区划代码：逐年序列直接来自 CSV（2016—2025）
 YANBIAN_CODE = "222400"
 
-# 目前提供县级边界、可下钻的市州（前端 public/geo/counties_<code>.json 有边界才列在这里）
-DRILLABLE_CITY_CODES: tuple[str, ...] = ("220100", "220200", "220700", "220800")
+# 九市州均有县级边界（前端 public/geo/counties_<code>.json）；
+# 具体某年是否有数据由 has_county_data() 判断，避免把「该年未公布」误判成「不能下钻」
+DRILLABLE_CITY_CODES: tuple[str, ...] = (
+    "220100",
+    "220200",
+    "220300",
+    "220400",
+    "220500",
+    "220600",
+    "220700",
+    "220800",
+    "222400",
+)
 
 # 县级数据尚未录入时，界面上统一用这句话
 COUNTY_MISSING_NOTE = "县级产量尚未录入，录入后会自动出现在这里"
@@ -192,6 +205,31 @@ def counties(parent_code: str, year: int) -> list[RegionYield]:
 def available_years() -> list[int]:
     """已有分市州数据的年份（2016—2025），供前端年份选择器使用。"""
     return sorted({row.year for row in load_regions() if row.level == "city"})
+
+
+def county_years(parent_code: str) -> list[int]:
+    """某市州已有县级数据的年份（含只填了说明、没有数值的县区行）。"""
+    return sorted(
+        {
+            row.year
+            for row in load_regions()
+            if row.level == "county" and row.parent_code == parent_code
+        }
+    )
+
+
+def has_county_data(parent_code: str) -> bool:
+    """该市州是否录入过任何年份的县级数据（决定能否下钻）。"""
+    return bool(county_years(parent_code))
+
+
+def county_pending_note(parent_code: str, year: int) -> str:
+    """当年县级数据未公布、但其他年份已录入时的说明。"""
+    years = county_years(parent_code)
+    if not years:
+        return COUNTY_MISSING_NOTE
+    span = f"{years[0]}—{years[-1]}" if len(years) > 1 else str(years[0])
+    return f"{year} 年县级产量待《吉林统计年鉴》公布，可切换到 {span} 年查看"
 
 
 def published_total(year: int) -> float:

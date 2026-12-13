@@ -12,10 +12,10 @@ from typing import Literal
 from pydantic import (
     BaseModel,
     ConfigDict,
-    Field as PydanticField,
     field_validator,
     model_validator,
 )
+from pydantic import Field as PydanticField
 
 
 # ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ class AskRequest(BaseModel):
 
     @field_validator("history")
     @classmethod
-    def _trim_history(cls, value: list["ChatTurn"]) -> list["ChatTurn"]:
+    def _trim_history(cls, value: list[ChatTurn]) -> list[ChatTurn]:
         """只保留最近 6 轮对话。
 
         历史上限有两个作用：防止客户端塞入超长上下文把 token 撑爆，
@@ -149,7 +149,7 @@ class AskResponse(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _normalize_followups(self) -> "AskResponse":
+    def _normalize_followups(self) -> AskResponse:
         """清洗追问：去空、去重、限长、最多 3 条。
 
         不在这里做长度强校验 —— 模型多给几条不该让整次回答失败。
@@ -163,7 +163,7 @@ class AskResponse(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _validate_series(self) -> "AskResponse":
+    def _validate_series(self) -> AskResponse:
         """跨字段校验：labels 与 values 等长；values2 若存在须与 values 等长。"""
         if len(self.labels) != len(self.values):
             raise ValueError("labels 与 values 长度必须一致")
@@ -179,7 +179,7 @@ class AskResponse(BaseModel):
         return self
 
     @classmethod
-    def text_only(cls, summary: str, source: str | None = "AI 分析") -> "AskResponse":
+    def text_only(cls, summary: str, source: str | None = "AI 分析") -> AskResponse:
         """构造「纯文字回答」：labels/values 为空数组，前端据此只渲染文字不出图。"""
         return cls(
             chart_config=ChartConfig(
@@ -252,6 +252,9 @@ class CountiesResponse(BaseModel):
     year: int
     unit: str = "万吨"
     counties: list[RegionYieldItem] = PydanticField(default_factory=list)
+    available_years: list[int] = PydanticField(
+        default_factory=list, description="该市州已录入县级数据的年份（升序）"
+    )
     drillable: bool = PydanticField(..., description="是否已有县级边界、可在地图上展示")
     source: str
     note: str
@@ -265,6 +268,46 @@ class YearsResponse(BaseModel):
     years: list[int]
     default: int | None = PydanticField(default=None, description="默认年份（最新一年）")
     source: str
+
+
+# ---------------------------------------------------------------------------
+# 拍照识别病虫害
+# ---------------------------------------------------------------------------
+class DiagnoseRequest(BaseModel):
+    """POST /api/diagnose 请求体：图片以 base64 传输，避免 multipart 依赖。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    image_base64: str = PydanticField(
+        ...,
+        min_length=32,
+        max_length=8_000_000,
+        description="图片的 base64（可带 data URL 前缀），前端已压缩到 1280px 内",
+    )
+    mime_type: Literal["image/jpeg", "image/png", "image/webp"] = PydanticField(
+        default="image/jpeg", description="图片 MIME 类型"
+    )
+
+
+class DiagnoseResponse(BaseModel):
+    """视觉模型初筛结果 + 知识库防治要点。
+
+    status=uncertain 时表示图片不足以判断（模糊、非水稻、症状不典型或置信度低），
+    前端必须显示「需人工复核」，不得把它当成确诊。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ok", "uncertain"]
+    disease: str = PydanticField(..., max_length=32, description="疑似病害/虫害名称")
+    confidence: float = PydanticField(..., ge=0, le=1, description="视觉模型初筛置信度")
+    severity: Literal["轻", "中", "重", "不确定"]
+    evidence: list[str] = PydanticField(default_factory=list, description="图片中可见的症状依据")
+    advice: list[str] = PydanticField(default_factory=list, description="来自知识库的防治要点原文")
+    knowledge_source: str = PydanticField(default="", description="防治要点的出处")
+    uncertain_reason: str | None = PydanticField(default=None, description="无法确定时的原因")
+    model: str = PydanticField(..., description="实际使用的视觉模型名")
+    disclaimer: str = PydanticField(..., description="固定的风险提示")
 
 
 # ---------------------------------------------------------------------------

@@ -88,7 +88,7 @@ describe('trendChange', () => {
 describe('mapTheme', () => {
   it('产量落进对应色阶，未公布返回浅灰', () => {
     expect(levelColor(null)).toBe(UNPUBLISHED_COLOR);
-    expect(levelColor(14.34)).toBe('#eef4e4');
+    expect(levelColor(14.34)).toBe('#e3eed0');
     expect(levelColor(21.85)).toBe('#d5e6bd');
     expect(levelColor(99.5)).toBe('#aecd85');
     expect(levelColor(141.68)).toBe('#7ba85a');

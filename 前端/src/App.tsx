@@ -25,6 +25,8 @@ export default function App() {
 
   // 窄屏下对话栏是抽屉；桌面端常驻，不依赖这个状态
   const [chatOpen, setChatOpen] = useState(false);
+  // 桌面端可收起对话栏，把宽度让给地图
+  const [railCollapsed, setRailCollapsed] = useState(false);
 
   return (
     <ErrorBoundary>
@@ -34,6 +36,8 @@ export default function App() {
           <Dashboard onAsk={sendQuestion} onOpenChat={() => setChatOpen(true)} />
           <AssistantRail
             open={chatOpen}
+            collapsed={railCollapsed}
+            onToggleCollapse={() => setRailCollapsed((value) => !value)}
             onClose={() => setChatOpen(false)}
             messages={messages}
             status={status}

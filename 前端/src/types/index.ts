@@ -184,8 +184,32 @@ export interface CountiesResponse {
   year: number;
   unit: string;
   counties: RegionYieldItem[];
+  /** 该市州已录入县级数据的年份（升序） */
+  available_years: number[];
   /** 是否已有县级边界、可在地图上展示 */
   drillable: boolean;
   source: string;
   note: string;
+}
+
+/** 拍照识别：视觉初筛状态。uncertain 表示需人工复核，不能当作确诊 */
+export type DiagnoseStatus = 'ok' | 'uncertain';
+
+export type DiagnoseSeverity = '轻' | '中' | '重' | '不确定';
+
+/** POST /api/diagnose 的响应 */
+export interface DiagnosisResult {
+  status: DiagnoseStatus;
+  disease: string;
+  /** 0—1 的初筛置信度 */
+  confidence: number;
+  severity: DiagnoseSeverity;
+  /** 图片中可见的症状依据 */
+  evidence: string[];
+  /** 知识库检索到的防治要点原文 */
+  advice: string[];
+  knowledge_source: string;
+  uncertain_reason?: string | null;
+  model: string;
+  disclaimer: string;
 }

@@ -8,8 +8,8 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services.data_source import CITY_YIELD_2025, InMemoryRiceDataSource
 from app.services import region_data
+from app.services.data_source import CITY_YIELD_2025, InMemoryRiceDataSource
 
 client = TestClient(app)
 
@@ -57,7 +57,7 @@ def test_regions_trend_covers_ten_years_of_yanbian_series() -> None:
 
     assert body["trend_region"] == "延边州"
     assert [point["year"] for point in body["trend"]] == list(range(2016, 2026))
-    assert body["trend"][0]["yield_wan_t"] == 17.4
+    assert body["trend"][0]["yield_wan_t"] == 17.3511
     assert body["trend"][-1]["yield_wan_t"] == 21.85
     assert body["published_total"] == 661.31
 
@@ -69,20 +69,24 @@ def test_regions_returns_historical_years_with_their_own_unpublished_cells() -> 
     assert body["province_yield"] == 646.32
     published = {item["name"]: item["yield_wan_t"] for item in body["cities"] if item["published"]}
     unpublished = {item["name"] for item in body["cities"] if not item["published"]}
-    assert published["长春市"] == 142.10
-    assert unpublished == {"吉林市", "白山市"}
-    assert body["published_total"] == 546.99
+    assert published["长春市"] == 142.141
+    assert published["吉林市"] == 98.7272
+    assert published["白山市"] == 0.5281
+    assert unpublished == set()
+    assert body["published_total"] == 646.32
 
-    # 2019 年通化公报数据自相矛盾，未采信，同样标为「未公布」
+    # 2019 年通化公报数据自相矛盾，改用统计年鉴终值
     body_2019 = client.get("/api/regions", params={"year": 2019}).json()
     tonghua = next(item for item in body_2019["cities"] if item["name"] == "通化市")
-    assert tonghua["published"] is False
-    assert "未采信" in tonghua["note"]
+    assert tonghua["published"] is True
+    assert tonghua["yield_wan_t"] == 61.171
+    assert "统计年鉴" in tonghua["note"]
+    assert body_2019["published_total"] == 657.17
 
-    # 2020 年九个市州全部有值
+    # 2020 年九个市州全部有值；当年梅河口市改为省直管，不计入通化市
     body_2020 = client.get("/api/regions", params={"year": 2020}).json()
     assert all(item["published"] for item in body_2020["cities"])
-    assert body_2020["published_total"] == 645.01
+    assert body_2020["published_total"] == 644.97
 
 
 def test_regions_years_endpoint_lists_available_range() -> None:
@@ -112,7 +116,7 @@ def test_map_and_tool_share_the_same_numbers() -> None:
 def test_region_csv_is_single_source_of_truth() -> None:
     rows = region_data.load_regions()
 
-    assert {row.level for row in rows} == {"province", "city"}
+    assert {row.level for row in rows} == {"province", "city", "county"}
     assert region_data.available_years() == list(range(2016, 2026))
     assert region_data.published_total(2025) == 661.31
     assert len(region_data.series(region_data.YANBIAN_CODE)) == 10
@@ -125,22 +129,89 @@ def test_city_registry_covers_nine_regions() -> None:
     assert codes == {row.code for row in region_data.city_yields(2025)}
 
 
-def test_counties_empty_state_is_explicit() -> None:
-    """县级数据还没录入：必须返回空数组 + 说明，不能拿市级数字摊到县里。"""
+def test_counties_pending_year_is_explicit_and_still_drillable() -> None:
+    """2025 年县级年鉴尚未出版：返回空图 + 明确说明，但下钻入口保留。
+
+    九市州都已录入 2016—2024 年县级数据，不能因为最新一年还没公布就把入口关掉。
+    """
     body = client.get("/api/regions/counties", params={"parent": "220100"}).json()
 
     assert body["parent_code"] == "220100"
     assert body["parent_name"] == "长春市"
     assert body["counties"] == []
+    assert body["available_years"] == list(range(2016, 2025))
     assert body["drillable"] is True
-    assert "尚未录入" in body["note"]
+    assert "2025 年县级产量待《吉林统计年鉴》公布" in body["note"]
+    assert "2016—2024" in body["note"]
+
+    city = next(
+        item for item in client.get("/api/regions").json()["cities"] if item["name"] == "长春市"
+    )
+    assert city["drillable"] is True
 
 
-def test_counties_marks_cities_without_boundary_as_not_drillable() -> None:
-    body = client.get("/api/regions/counties", params={"parent": "220500"}).json()
+def test_all_cities_are_drillable_in_historical_years() -> None:
+    for code in region_data.DRILLABLE_CITY_CODES:
+        body = client.get(
+            "/api/regions/counties", params={"parent": code, "year": 2024}
+        ).json()
+        assert body["drillable"] is True
+        assert len(body["counties"]) > 0
 
-    assert body["parent_name"] == "通化市"
-    assert body["drillable"] is False
+
+def test_county_sums_never_exceed_city_totals() -> None:
+    """县级数据录入后，已公布县合计不得超过所属市州产量。"""
+    for year in range(2016, 2025):
+        city_values = {
+            row.code: row.yield_wan_t
+            for row in region_data.city_yields(year)
+            if row.yield_wan_t is not None
+        }
+        for code, city_value in city_values.items():
+            total = sum(
+                row.yield_wan_t or 0.0
+                for row in region_data.counties(code, year)
+                if row.yield_wan_t is not None
+            )
+            assert total <= city_value + 0.001, (year, code, total, city_value)
+
+
+def test_county_notes_explain_aggregation_and_transfers() -> None:
+    """市辖区按合计公布、开发区单列、公主岭/梅河口隶属变化都要有明确说明。"""
+    jilin_2024 = client.get(
+        "/api/regions/counties", params={"parent": "220200", "year": 2024}
+    ).json()
+    districts = [item for item in jilin_2024["counties"] if item["name"].endswith("区")]
+    assert len(districts) == 4
+    assert all(item["published"] is False for item in districts)
+    assert all("市辖区合计" in item["note"] for item in districts)
+
+    changchun_2019 = client.get(
+        "/api/regions/counties", params={"parent": "220100", "year": 2019}
+    ).json()
+    gongzhuling = next(item for item in changchun_2019["counties"] if item["name"] == "公主岭市")
+    assert gongzhuling["published"] is False
+    assert "计入四平市" in gongzhuling["note"]
+
+    changchun_2020 = client.get(
+        "/api/regions/counties", params={"parent": "220100", "year": 2020}
+    ).json()
+    gongzhuling_2020 = next(
+        item for item in changchun_2020["counties"] if item["name"] == "公主岭市"
+    )
+    assert gongzhuling_2020["published"] is True
+
+    siping_2019 = client.get(
+        "/api/regions/counties", params={"parent": "220300", "year": 2019}
+    ).json()
+    assert "公主岭" in siping_2019["note"]
+
+    tonghua_2020 = client.get(
+        "/api/regions/counties", params={"parent": "220500", "year": 2020}
+    ).json()
+    meihekou = next(item for item in tonghua_2020["counties"] if item["name"] == "梅河口市")
+    assert meihekou["published"] is False
+    assert "省直管县" in meihekou["note"]
 
 
 def test_counties_rejects_unknown_parent() -> None:
@@ -151,6 +222,45 @@ def test_counties_rejects_unknown_parent() -> None:
 
 
 def test_csv_supports_county_rows_with_parent_code() -> None:
-    """格式已就绪：县行带 parent_code 就能被 counties() 读到（当前为空是数据未录入）。"""
+    """九市州都已有县级边界和历年数据；当年未公布时返回空数组而不是估算值。"""
     assert region_data.counties("220100", 2025) == []
-    assert region_data.DRILLABLE_CITY_CODES == ("220100", "220200", "220700", "220800")
+    assert region_data.has_county_data("220100") is True
+    assert region_data.DRILLABLE_CITY_CODES == (
+        "220100",
+        "220200",
+        "220300",
+        "220400",
+        "220500",
+        "220600",
+        "220700",
+        "220800",
+        "222400",
+    )
+
+
+def test_yanbian_counties_match_city_total_and_expose_unpublished_cells() -> None:
+    """延边州八县 2016—2024 年合计必须与州级值一致；2025 年未公布的县不能补数。"""
+    body = client.get(
+        "/api/regions/counties", params={"parent": "222400", "year": 2024}
+    ).json()
+
+    assert body["drillable"] is True
+    assert len(body["counties"]) == 8
+    assert round(sum(item["yield_wan_t"] for item in body["counties"]), 2) == 21.93
+    assert body["counties"][0]["name"] == "珲春市"
+
+    yanbian_city = next(
+        item
+        for item in client.get("/api/regions", params={"year": 2024}).json()["cities"]
+        if item["name"] == "延边州"
+    )
+    assert yanbian_city["drillable"] is True
+
+    body_2025 = client.get(
+        "/api/regions/counties", params={"parent": "222400", "year": 2025}
+    ).json()
+    unpublished = {item["name"] for item in body_2025["counties"] if not item["published"]}
+    assert unpublished == {"珲春市", "龙井市"}
+    for item in body_2025["counties"]:
+        if not item["published"]:
+            assert "待统计年鉴公布" in item["note"]
