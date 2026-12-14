@@ -29,6 +29,7 @@ from ..schemas import (
     Field,
     StepPhase,
 )
+from . import region_data
 from .data_source import DataSource
 from .rag import KNOWLEDGE_DOCUMENTS, RagRetriever
 
@@ -172,7 +173,82 @@ class DemoAnswerer:
     # ------------------------------------------------------------------
     # 数据类回答
     # ------------------------------------------------------------------
+    @staticmethod
+    def _match_city(question: str) -> Any:
+        """识别问题点名的市州（用全称或简称匹配九市州名录）。"""
+        for spec in region_data.JILIN_CITIES:
+            if spec.short_name in question or spec.name in question:
+                return spec
+        return None
+
+    def _answer_single_city(
+        self, name: str, code: str, question: str
+    ) -> tuple[AskResponse, str, str]:
+        """某个市州的逐年产量（真实数据出图），并识别明显骤降/连降。"""
+        rows = region_data.series(code)
+        if len(rows) < 2:
+            return (
+                self._text(f"{name}的逐年产量数据尚未录入，暂时画不出趋势。"),
+                "查询数据",
+                f"查询内置数据源：{name}逐年产量（无数据）",
+            )
+
+        labels = [row.year for row in rows]
+        values = [round(row.yield_wan_t or 0.0, 2) for row in rows]
+
+        # 找最大单年跌幅，作为结论里的重点（如通化 2020 −31.2%）
+        worst_drop: tuple[int, float, float, float] | None = None
+        for prev, cur in zip(rows, rows[1:], strict=False):
+            if not prev.yield_wan_t or cur.yield_wan_t is None:
+                continue
+            change = (cur.yield_wan_t - prev.yield_wan_t) / prev.yield_wan_t * 100
+            if worst_drop is None or change < worst_drop[3]:
+                worst_drop = (cur.year, prev.yield_wan_t, cur.yield_wan_t, change)
+
+        first, last = values[0], values[-1]
+        parts = [
+            f"{name} {labels[0]}—{labels[-1]} 年稻谷产量从 {first:.2f} 万吨变为 {last:.2f} 万吨。"
+        ]
+        if worst_drop and worst_drop[3] <= -5:
+            y, pv, cv, change = worst_drop
+            parts.append(
+                f"其中 {y} 年降幅最明显：由上年 {pv:.2f} 万吨降至 {cv:.2f} 万吨"
+                f"（{change:.1f}%）。"
+            )
+        peak = max(rows, key=lambda row: row.yield_wan_t or 0.0)
+        if peak.year != labels[-1]:
+            parts.append(
+                f"历史峰值为 {peak.year} 年 {peak.yield_wan_t:.2f} 万吨，"
+                f"当前较峰值 {(last - (peak.yield_wan_t or 0)) / (peak.yield_wan_t or 1) * 100:+.1f}%。"
+            )
+        if re.search(r"为什么|为何|原因|怎么回事", question):
+            parts.append(
+                "公开数据只提供年度产量，具体成因（低温冷害、病害、面积调减、统计口径修订等）"
+                "需结合当年公报与农情核实，这里不做主观推测。"
+            )
+
+        response = AskResponse(
+            chart_config=ChartConfig(
+                chart_type=ChartType.LINE,
+                x_field=Field.YEAR,
+                y_field=Field.YIELD,
+                title=f"{name} 稻谷产量 {labels[0]}—{labels[-1]}",
+            ),
+            labels=labels,
+            values=values,
+            summary="\n".join(parts),
+            source="吉林省统计局：各市州《国民经济和社会发展统计公报》及《吉林统计年鉴》",
+            followups=[f"{name}产量为什么变化", "各市州产量对比", "白山市为什么没有单列稻谷"],
+            demo=True,
+        )
+        return response, "查询数据", f"查询内置数据源：{name}逐年产量（{len(rows)} 个年度）"
+
     def _answer_data(self, question: str) -> tuple[AskResponse, str, str]:
+        # 点名某个市州时，优先用该市的逐年真实数据作答（问通化就该给通化）
+        city_spec = self._match_city(question)
+        if city_spec is not None:
+            return self._answer_single_city(city_spec.short_name, city_spec.code, question)
+
         if re.search(r"产值|销售额|收入", question) and re.search(
             r"估算|计算|折算|怎么算|口径|多少|来源", question
         ):

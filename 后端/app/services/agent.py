@@ -705,15 +705,14 @@ class AnalysisAgent:
         # 如果用户问的是其它市州，套用延边的图就是「问通化、给延边」的张冠李戴，
         # 比不出图更糟。此时宁可只给文字 + 诚实说明，也绝不返回错地区的图。
         if not self._fallback_region_matches(request.question, stub_response):
-            return response.model_copy(
-                update={
-                    "summary": (
-                        (response.summary or "").strip()
-                        or "这个问题需要按市州逐年核对，当前无法可靠地生成该地区的图表，"
-                        "请换一种问法（如「各市州产量对比」或「通化 2025 年产量多少」）。"
-                    )
-                }
-            )
+            model_summary = (response.summary or "").strip()
+            # 模型若只给了思考独白，也不能当答案，换成诚实说明
+            if not model_summary or AnalysisAgent._looks_like_monologue(model_summary):
+                model_summary = (
+                    "这个问题需要按该市州的逐年数据核对。"
+                    "可以问「各市州产量对比」或换一种更具体的问法。"
+                )
+            return response.model_copy(update={"summary": model_summary})
 
         # 数据类问题：用兜底图表数据。小结优先沿用模型已给的结论，
         # 但若模型只吐了「我需要…让我再查…」这类思考独白（多轮调用中途断掉），

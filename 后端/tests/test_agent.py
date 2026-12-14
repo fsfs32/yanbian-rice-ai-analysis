@@ -203,9 +203,11 @@ def test_fallback_rejects_wrong_region_chart() -> None:
 
     result = _run_with_fallback(AskRequest(question="通化市为什么产量下降"), llm)
 
-    # 不得返回延边的 10 个年度数据冒充通化
-    assert result.response.labels == [], "问通化不应套用延边趋势图"
+    # 问通化：可以出图，但必须是通化自己的逐年数据，绝不能张冠李戴成延边
+    assert result.response.labels, "问通化应能用通化真实数据兜底出图"
     assert "延边" not in (result.response.summary or ""), "回答里不应出现延边"
+    title = result.response.chart_config.title if result.response.chart_config else ""
+    assert "通化" in title, "图表标题应指向通化"
 
 
 def test_fallback_allows_yanbian_chart() -> None:
