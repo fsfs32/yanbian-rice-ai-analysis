@@ -192,6 +192,33 @@ export interface CountiesResponse {
   note: string;
 }
 
+/** 异常风险等级 */
+export type AnomalyLevel = 'high' | 'medium' | 'low';
+
+/** 异常类型：单年骤降 / 连续下滑 / 低于峰值 */
+export type AnomalyKind = 'drop' | 'slide' | 'decline';
+
+/** GET /api/regions/anomalies 的单条异常（与后端 AnomalyItem 一一对应） */
+export interface AnomalyItem {
+  code: string;
+  name: string;
+  year: number;
+  kind: AnomalyKind;
+  level: AnomalyLevel;
+  value: number;
+  change_pct: number;
+  detail: string;
+}
+
+/** GET /api/regions/anomalies 的响应：全量市州异常预警清单 */
+export interface AnomaliesResponse {
+  items: AnomalyItem[];
+  total: number;
+  by_level: Record<string, number>;
+  source: string;
+  note: string;
+}
+
 /** 拍照识别：视觉初筛状态。uncertain 表示需人工复核，不能当作确诊 */
 export type DiagnoseStatus = 'ok' | 'uncertain';
 

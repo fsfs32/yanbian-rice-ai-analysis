@@ -1,6 +1,11 @@
 // 地图看板数据请求：/api/regions 与 /api/regions/counties
 // 与 askApi 一样只做「发请求 + 错误归一化」，不做任何业务计算
-import type { AvailableYearsResponse, CountiesResponse, RegionsResponse } from '../types';
+import type {
+  AnomaliesResponse,
+  AvailableYearsResponse,
+  CountiesResponse,
+  RegionsResponse,
+} from '../types';
 import { HttpError, NetworkError, TimeoutError } from '../utils/normalizeError';
 
 const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
@@ -53,4 +58,11 @@ export function fetchCounties(
     `/api/regions/counties?parent=${parentCode}&year=${year}`,
     signal,
   );
+}
+
+/**
+ * 产量异常预警清单（由后端确定性规则算好，前端只负责展示与跳转追问）。
+ */
+export function fetchAnomalies(signal?: AbortSignal): Promise<AnomaliesResponse> {
+  return requestJson<AnomaliesResponse>('/api/regions/anomalies', signal);
 }

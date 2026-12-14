@@ -7,8 +7,13 @@
 // - 县级视图左上角返回全省；面包屑始终显示当前层级
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import type { CountiesResponse, RegionsResponse, RegionYieldItem } from '../../types';
-import { fetchAvailableYears, fetchCounties, fetchRegions } from '../../api/regions';
+import type {
+  AnomaliesResponse,
+  CountiesResponse,
+  RegionsResponse,
+  RegionYieldItem,
+} from '../../types';
+import { fetchAnomalies, fetchAvailableYears, fetchCounties, fetchRegions } from '../../api/regions';
 import {
   BRAND_GREEN,
   COUNTY_MAP_SOURCE_NOTE,
@@ -24,6 +29,7 @@ import { buildRankRows, gapToPrevious, mergeRegionItems } from '../../utils/regi
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import RegionDetail from './RegionDetail';
 import RegionRank from './RegionRank';
+import AnomalyPanel from './AnomalyPanel';
 
 // 地图模块会把 ECharts 一起拉进来（约 600 KB），懒加载让外壳先出、地图后到
 const MapChart = lazy(() => import('./MapChart'));
@@ -47,6 +53,8 @@ interface DashboardProps {
 export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
   const [data, setData] = useState<RegionsResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const [anomalies, setAnomalies] = useState<AnomaliesResponse | null>(null);
+  const [anomaliesFailed, setAnomaliesFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [years, setYears] = useState<number[]>([]);
   const [year, setYear] = useState<number | null>(null);
@@ -106,6 +114,27 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       controller.abort();
     };
   }, [year]);
+
+  // 异常预警：与年份无关（扫的是全部历史年份），进入页面拉一次即可
+  useEffect(() => {
+    const controller = new AbortController();
+    let alive = true;
+
+    void fetchAnomalies(controller.signal)
+      .then((payload) => {
+        if (!alive) return;
+        setAnomalies(payload);
+        setAnomaliesFailed(false);
+      })
+      .catch(() => {
+        if (alive) setAnomaliesFailed(true);
+      });
+
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, []);
 
   // 只在切换市州时清空县名与旧县数据：切年份时地图已注册、不会再回传区域名，
   // 清空会让县级排名误显示成「待录入」
@@ -387,6 +416,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       </div>
 
       <div className="flex flex-1 flex-col gap-3 md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_268px]">
+        <div className="flex min-h-0 flex-col gap-3">
         <div className="relative flex min-h-[400px] flex-col overflow-hidden rounded-[12px] border border-border bg-surface p-2.5 md:min-h-[460px]">
           {yearRefreshing && (
             <>
@@ -539,6 +569,16 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
             </p>
           )}
           <p className="px-1 pt-1.5 text-[11px] leading-relaxed text-text-muted">{sourceNote}</p>
+        </div>
+
+          {!drill && (
+            <AnomalyPanel
+              data={anomalies}
+              failed={anomaliesFailed}
+              onAsk={onAsk}
+              onFocusRegion={setSelected}
+            />
+          )}
         </div>
 
         <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
