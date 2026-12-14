@@ -190,3 +190,47 @@ def test_fallback_keeps_model_answer_when_chart_present() -> None:
 
     assert result.response.labels == ["长春市"]
     assert result.response.values == [141.68]
+
+
+def test_fallback_rejects_wrong_region_chart() -> None:
+    """问通化却模型没出图时，不能套用延边趋势图（张冠李戴），改为只给文字。"""
+    chitchat = {
+        "choices": [
+            {"message": {"content": "通化市近年产量有所下降，具体原因需结合当年农情核实。", "tool_calls": []}}
+        ]
+    }
+    llm = FakeLlm([chitchat, chitchat])
+
+    result = _run_with_fallback(AskRequest(question="通化市为什么产量下降"), llm)
+
+    # 不得返回延边的 10 个年度数据冒充通化
+    assert result.response.labels == [], "问通化不应套用延边趋势图"
+    assert "延边" not in (result.response.summary or ""), "回答里不应出现延边"
+
+
+def test_fallback_allows_yanbian_chart() -> None:
+    """问延边（兜底引擎擅长的地区）时，兜底应正常补图。"""
+    chitchat = {
+        "choices": [{"message": {"content": "正在查询延边产量……", "tool_calls": []}}]
+    }
+    llm = FakeLlm([chitchat, chitchat])
+
+    result = _run_with_fallback(AskRequest(question="延边州 2016 到 2025 年产量趋势"), llm)
+
+    assert result.response.labels, "问延边应能兜底出图"
+
+
+def test_fallback_replaces_monologue_with_clean_summary() -> None:
+    """模型只吐「我需要…让我再查…」独白时，兜底应用干净结论，不把过程当答案。"""
+    monologue = {
+        "choices": [
+            {"message": {"content": "我需要对比近年产量变化，让我再查询2021到2024年的数据。", "tool_calls": []}}
+        ]
+    }
+    llm = FakeLlm([monologue, monologue])
+
+    result = _run_with_fallback(AskRequest(question="2016 到 2025 年产量趋势"), llm)
+
+    assert result.response.labels, "应兜底出图"
+    assert "我需要" not in (result.response.summary or ""), "不应把思考独白当答案"
+    assert "让我" not in (result.response.summary or "")

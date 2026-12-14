@@ -22,6 +22,7 @@ from typing import Any
 from ..core.exceptions import ToolExecutionError
 from ..schemas import AgentStep, AskRequest, AskResponse, StepPhase
 from ..tools import ToolRegistry
+from . import region_data
 from .demo import DemoAnswerer
 from .llm import LlmClient
 from .stream_extract import SummaryExtractor
@@ -700,11 +701,66 @@ class AnalysisAgent:
             # 兜底引擎也认为此题不出图（纯知识/政策类），保留模型的文字结论
             return response
 
-        # 数据类问题：用兜底图表数据，标题/小结优先沿用模型已生成的文本（若非空）
-        return stub_response.model_copy(
-            update={
-                "summary": (response.summary.strip() or stub_response.summary)
-                if response.summary
-                else stub_response.summary
-            }
+        # 地区一致性闸门：兜底引擎只擅长延边州的逐年趋势。
+        # 如果用户问的是其它市州，套用延边的图就是「问通化、给延边」的张冠李戴，
+        # 比不出图更糟。此时宁可只给文字 + 诚实说明，也绝不返回错地区的图。
+        if not self._fallback_region_matches(request.question, stub_response):
+            return response.model_copy(
+                update={
+                    "summary": (
+                        (response.summary or "").strip()
+                        or "这个问题需要按市州逐年核对，当前无法可靠地生成该地区的图表，"
+                        "请换一种问法（如「各市州产量对比」或「通化 2025 年产量多少」）。"
+                    )
+                }
+            )
+
+        # 数据类问题：用兜底图表数据。小结优先沿用模型已给的结论，
+        # 但若模型只吐了「我需要…让我再查…」这类思考独白（多轮调用中途断掉），
+        # 就改用兜底引擎自己干净的结论，避免把过程当答案展示给用户。
+        model_summary = (response.summary or "").strip()
+        if model_summary and not AnalysisAgent._looks_like_monologue(model_summary):
+            summary = model_summary
+        else:
+            summary = stub_response.summary
+        return stub_response.model_copy(update={"summary": summary})
+
+    _MONOLOGUE_MARKERS = ("我需要", "让我", "我将", "我接下来", "我先", "让我再", "接下来我将")
+
+    @staticmethod
+    def _looks_like_monologue(text: str) -> bool:
+        """判断一段文字是否是模型「思考过程」而非最终结论。
+
+        第三方代理的 Function Calling 不稳定时，模型可能只输出
+        「我需要对比…让我再查询…」就断掉，这类文字不能当答案直接展示。
+        """
+        head = text[:60]
+        return any(marker in head for marker in AnalysisAgent._MONOLOGUE_MARKERS)
+
+    @staticmethod
+    def _fallback_region_matches(question: str, stub: AskResponse) -> bool:
+        """问题的目标地区是否与兜底结果一致。
+
+        兜底引擎（DemoAnswerer）的图表只描述延边州。若问题点名了延边以外的
+        某个市州，而兜底结果里又没有该市州（标题/小结/数据维度都不含），
+        判为不匹配，调用方应放弃兜底，避免张冠李戴。
+        """
+        # 问题里提到的吉林省市州（用全称与简称都匹配）
+        mentioned = {
+            spec.short_name
+            for spec in region_data.JILIN_CITIES
+            if spec.short_name in question or spec.name in question
+        }
+        if not mentioned:
+            return True  # 没点名具体市州（如「产量趋势」），延边兜底可接受
+        if mentioned == {"延边州"}:
+            return True  # 问的就是延边，正是兜底擅长的地方
+
+        # 点名了延边以外的市州：只有当兜底结果确实覆盖该市州时才算匹配
+        haystack = " ".join(
+            [
+                stub.chart_config.title if stub.chart_config else "",
+                stub.summary or "",
+            ]
         )
+        return any(name in haystack for name in mentioned)
