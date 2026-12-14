@@ -264,3 +264,39 @@ def test_yanbian_counties_match_city_total_and_expose_unpublished_cells() -> Non
     for item in body_2025["counties"]:
         if not item["published"]:
             assert "待统计年鉴公布" in item["note"]
+
+
+def test_anomalies_endpoint_returns_graded_items() -> None:
+    """异常接口：返回分级清单，高等级排在前面，含等级统计。"""
+    body = client.get("/api/regions/anomalies").json()
+
+    assert body["total"] == len(body["items"])
+    assert body["total"] >= 1
+    levels = [item["level"] for item in body["items"]]
+    order = {"high": 0, "medium": 1, "low": 2}
+    assert levels == sorted(levels, key=lambda x: order[x])
+    assert sum(body["by_level"].values()) == body["total"]
+
+
+def test_anomalies_include_real_tonghua_drop() -> None:
+    """通化 2020 年骤降是真实数据里的硬信号，必须被识别。"""
+    items = client.get("/api/regions/anomalies").json()["items"]
+    hits = [i for i in items if i["name"] == "通化市" and i["kind"] == "drop"]
+    assert hits, "应识别出通化单年骤降"
+    assert hits[0]["year"] == 2020
+    assert hits[0]["change_pct"] <= -15
+
+
+def test_anomalies_exclude_small_base_cities() -> None:
+    """白山市稻谷基数极小，百分比失真，不应进预警清单。"""
+    items = client.get("/api/regions/anomalies").json()["items"]
+    assert all(i["name"] != "白山市" for i in items)
+
+
+def test_anomaly_rules_are_deterministic() -> None:
+    """同一份数据两次调用必须得到完全一致的清单（可复现、可追问）。"""
+    from app.services import anomaly
+
+    first = [(i.code, i.year, i.kind, i.change_pct) for i in anomaly.detect_anomalies()]
+    second = [(i.code, i.year, i.kind, i.change_pct) for i in anomaly.detect_anomalies()]
+    assert first == second

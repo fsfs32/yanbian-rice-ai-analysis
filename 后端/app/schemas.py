@@ -270,6 +270,37 @@ class YearsResponse(BaseModel):
     source: str
 
 
+class AnomalyItem(BaseModel):
+    """一条产量异常。规则在服务层用确定性算法计算，不由模型判定。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = PydanticField(..., description="行政区划代码")
+    name: str = PydanticField(..., description="市州展示名")
+    year: int = PydanticField(..., description="异常指向的年份")
+    kind: str = PydanticField(
+        ..., description="异常类型：drop=单年骤降，slide=连续下滑，decline=低于峰值"
+    )
+    level: str = PydanticField(..., description="风险等级：high / medium / low")
+    value: float = PydanticField(..., description="该年产量（万吨）")
+    change_pct: float = PydanticField(..., description="相对基准的变化百分比")
+    detail: str = PydanticField(..., description="一句话事实描述，不含推测")
+
+
+class AnomaliesResponse(BaseModel):
+    """GET /api/regions/anomalies：全量市州的异常预警清单。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AnomalyItem]
+    total: int = PydanticField(..., description="异常条数")
+    by_level: dict[str, int] = PydanticField(
+        default_factory=dict, description="各等级条数统计，如 {'high': 2, 'medium': 4, 'low': 2}"
+    )
+    source: str
+    note: str
+
+
 # ---------------------------------------------------------------------------
 # 拍照识别病虫害
 # ---------------------------------------------------------------------------

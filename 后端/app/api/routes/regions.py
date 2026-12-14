@@ -17,13 +17,15 @@ from fastapi import APIRouter, Query
 
 from ...core.exceptions import AppError
 from ...schemas import (
+    AnomaliesResponse,
+    AnomalyItem,
     CountiesResponse,
     RegionsResponse,
     RegionTrendPoint,
     RegionYieldItem,
     YearsResponse,
 )
-from ...services import region_data
+from ...services import anomaly, region_data
 from ...services.data_source import InMemoryRiceDataSource
 
 router = APIRouter(prefix="/api", tags=["regions"])
@@ -162,4 +164,43 @@ async def regions(
         trend=trend,
         source=str(payload.get("source") or region_data.SOURCE),
         note=str(payload.get("note") or region_data.PROVINCE_NOTE),
+    )
+
+
+@router.get("/regions/anomalies", response_model=AnomaliesResponse)
+async def anomalies() -> AnomaliesResponse:
+    """产量异常预警：扫描全部市州的逐年数据，返回分级异常清单。
+
+    规则与阈值见 ``services/anomaly.py``：单年骤降 / 连续下滑 / 低于峰值。
+    判定全部由确定性算法完成，模型不参与「有没有异常」的判断——
+    保证同一份数据永远得到同一份清单，评审可复现、可追问。
+    """
+    items = anomaly.detect_anomalies()
+    by_level: dict[str, int] = {"high": 0, "medium": 0, "low": 0}
+    for item in items:
+        by_level[item.level] = by_level.get(item.level, 0) + 1
+
+    return AnomaliesResponse(
+        items=[
+            AnomalyItem(
+                code=item.code,
+                name=item.name,
+                year=item.year,
+                kind=item.kind,
+                level=item.level,
+                value=item.value,
+                change_pct=item.change_pct,
+                detail=item.detail,
+            )
+            for item in items
+        ],
+        total=len(items),
+        by_level=by_level,
+        source=region_data.SOURCE,
+        note=(
+            "预警基于历年统计公报的年度数据自动筛查，"
+            "用于发现「哪一年、哪个市州出现明显异常」；"
+            "单年骤降阈值 15%、连续下滑 3 年且累计跌幅 10%、低于历史峰值 20%。"
+            "预警只指出问题，具体成因需结合当年气象与农情核实。"
+        ),
     )
