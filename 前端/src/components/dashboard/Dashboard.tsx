@@ -333,7 +333,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
   return (
     <section
       aria-label={drill ? `${drill.name}下辖县产量` : '吉林省水稻产量一张图'}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto bg-rail p-3 md:gap-4 md:p-5"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden bg-rail p-3 md:gap-4 md:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -415,9 +415,9 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_268px]">
-        <div className="flex min-h-0 flex-col gap-3">
-        <div className="relative flex min-h-[400px] flex-col overflow-hidden rounded-[12px] border border-border bg-surface p-2.5 md:min-h-[460px]">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 xl:grid xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_268px]">
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3">
+          <div className="relative flex min-h-[380px] flex-1 flex-col overflow-hidden rounded-[12px] border border-border bg-surface p-2.5">
           {yearRefreshing && (
             <>
               <span
@@ -493,6 +493,8 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
               />
               未公布
             </span>
+            {/* 边界来源说明并入图例行：原来单独占一行，会挤压地图高度 */}
+            <span className="ml-auto text-[10.5px] text-text-faint">{sourceNote}</span>
           </div>
 
           <div className="min-h-[300px] flex-1 md:min-h-[340px]">
@@ -568,7 +570,6 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
               {county.note}
             </p>
           )}
-          <p className="px-1 pt-1.5 text-[11px] leading-relaxed text-text-muted">{sourceNote}</p>
         </div>
 
           {!drill && (
@@ -581,7 +582,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
           )}
         </div>
 
-        <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
           {!drill && (
             <div className="flex flex-col gap-2">
               <KpiCell

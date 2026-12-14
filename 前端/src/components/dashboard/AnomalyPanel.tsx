@@ -78,7 +78,8 @@ function anomalyQuestion(item: AnomalyItem): string {
 }
 
 export default function AnomalyPanel({ data, failed, onAsk, onFocusRegion }: AnomalyPanelProps) {
-  const [open, setOpen] = useState(true);
+  // 默认收起：地图是主视觉，预警只露出一行「有几条、什么等级」，点开再看明细
+  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const items = data?.items ?? [];
@@ -87,7 +88,7 @@ export default function AnomalyPanel({ data, failed, onAsk, onFocusRegion }: Ano
   const lowCount = data?.by_level.low ?? 0;
 
   return (
-    <div className="flex flex-col rounded-[12px] border border-border bg-surface">
+    <div className="flex shrink-0 flex-col rounded-[12px] border border-border bg-surface">
       <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
         <div className="flex items-center gap-1.5">
           <AlertTriangle size={14} className="text-warning" aria-hidden="true" />
