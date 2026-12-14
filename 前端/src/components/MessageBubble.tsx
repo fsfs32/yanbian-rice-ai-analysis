@@ -29,6 +29,8 @@ const MessageBubble = memo(function MessageBubble({ message, onFollowup }: Messa
   const isCsv = Boolean(message.table);
   // 市州对比图的 X 轴是地名，「最高年份」这类标签会读起来别扭
   const isCity = message.chart?.config.x_field === 'city';
+  // 年份序列：各年相加没有意义（10 年累加 ≠ 总产量），第一张卡改显示「最新年产量」
+  const isYearSeries = !isCity && !isCsv;
   // KPI 的单位与文案跟随 Y 轴字段：产值图的数字是「亿元」，不能沿用「万吨」
   const isRevenue = message.chart?.config.y_field === 'revenue';
   const kpiUnit = isRevenue ? '亿元' : '万吨';
@@ -74,12 +76,21 @@ const MessageBubble = memo(function MessageBubble({ message, onFollowup }: Messa
               </>
             ) : (
               <>
-                <KpiCard
-                  label={isRevenue ? '产值合计' : '总产量'}
-                  labelEn="Total"
-                  value={formatNumber(kpi.total)}
-                  unit={kpiUnit}
-                />
+                {isYearSeries ? (
+                  // 年份序列：第一张卡显示最新一年产量，而不是把 10 年产量加总
+                  <KpiCard
+                    label={`${kpi.latestLabel} 年产量`}
+                    labelEn="Latest"
+                    value={formatWan(kpi.latest, kpiUnit)}
+                  />
+                ) : (
+                  <KpiCard
+                    label={isRevenue ? '产值合计' : '产量合计'}
+                    labelEn="Total"
+                    value={formatNumber(kpi.total)}
+                    unit={kpiUnit}
+                  />
+                )}
                 <KpiCard label={isCity ? '产量最高' : '最高年份'} labelEn="Peak" value={String(kpi.maxYear)} />
                 <KpiCard
                   label={isRevenue ? '年均产值' : '年均产量'}

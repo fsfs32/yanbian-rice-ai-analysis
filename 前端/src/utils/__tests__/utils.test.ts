@@ -33,6 +33,12 @@ describe('calcKpi 指标计算', () => {
     const result = calcKpi(['2025', '2021', '2016'], [21.85, 25.22, 17.4]);
     expect(result.maxYear).toBe('2021');
   });
+
+  it('latest 取序列最后一项与年份（年份序列用于「最新年产量」卡片）', () => {
+    const result = calcKpi([2016, 2017, 2025], [17.4, 19.7, 21.85]);
+    expect(result.latest).toBeCloseTo(21.85, 2);
+    expect(result.latestLabel).toBe(2025);
+  });
 });
 
 describe('单位显示', () => {

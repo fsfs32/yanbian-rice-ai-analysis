@@ -1,8 +1,12 @@
-// KPI 纯函数计算：总产量、最高产量年份、年均产量，全部由 labels / values 实时计算，不写死
+// KPI 纯函数计算：合计、最新值、最高值年份、年均值，全部由 labels / values 实时计算，不写死
 
 export interface KpiResult {
-  /** 总产量（万吨） */
+  /** 各数值相加（仅在「同一年份、不同地区」时才有意义，年份序列请勿用） */
   total: number;
+  /** 序列最后一项（年份序列即最新一年产量） */
+  latest: number;
+  /** 序列最后一项对应的标签（年份序列即最新年份） */
+  latestLabel: string | number;
   /** 最高产量对应年份 */
   maxYear: string | number;
   /** 最高产量（万吨） */
@@ -24,8 +28,11 @@ export function calcKpi(labels: (string | number)[], values: number[]): KpiResul
   });
 
   const avg = values.length > 0 ? total / values.length : 0;
+  const lastIndex = values.length - 1;
+  const latest = lastIndex >= 0 ? values[lastIndex] : 0;
+  const latestLabel = lastIndex >= 0 ? labels[lastIndex] : '';
 
-  return { total, maxYear: labels[maxIndex], maxValue, avg };
+  return { total, latest, latestLabel, maxYear: labels[maxIndex], maxValue, avg };
 }
 
 /** 千分位格式化数字 */
