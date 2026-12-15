@@ -18,3 +18,11 @@ Thumbs.db
 
 # IDE
 .vscode/
+
+# Playwright E2E 产物
+test-results/
+playwright-report/
+
+# Playwright E2E 产物
+test-results/
+playwright-report/
