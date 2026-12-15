@@ -58,7 +58,13 @@ _ALIASES: dict[str, str] = {
     "蝗虫": "稻蝗",
 }
 
-_SEVERITIES = {"轻", "中", "重", "不确定"}
+# 用映射把 str 收窄为字面量类型（动态 JSON 字段无法直接断言）
+_SEVERITIES: dict[str, Literal["轻", "中", "重", "不确定"]] = {
+    "轻": "轻",
+    "中": "中",
+    "重": "重",
+    "不确定": "不确定",
+}
 
 _SENTENCE_RE = re.compile(r"[^。！？]+[。！？]")
 
@@ -162,9 +168,7 @@ def assess_payload(payload: dict[str, Any]) -> VisionAssessment:
     canonical = canonical_disease(raw_disease)
     confidence = _as_confidence(payload.get("confidence"))
     evidence = _clean_list(payload.get("evidence"), limit=3)
-    severity = str(payload.get("severity") or "").strip()
-    if severity not in _SEVERITIES:
-        severity = "不确定"
+    severity = _SEVERITIES.get(str(payload.get("severity") or "").strip(), "不确定")
     model_status = str(payload.get("status") or "").strip().lower()
     reason = str(payload.get("uncertain_reason") or "").strip()[:160] or None
 

@@ -300,3 +300,15 @@ def test_anomaly_rules_are_deterministic() -> None:
     first = [(i.code, i.year, i.kind, i.change_pct) for i in anomaly.detect_anomalies()]
     second = [(i.code, i.year, i.kind, i.change_pct) for i in anomaly.detect_anomalies()]
     assert first == second
+
+
+def test_detect_anomalies_cached_returns_independent_list() -> None:
+    """异常扫描结果有缓存，但每次返回新列表，调用方修改不会污染缓存。"""
+    from app.services import anomaly
+
+    first = anomaly.detect_anomalies()
+    second = anomaly.detect_anomalies()
+    assert first == second
+    assert first is not second  # 新 list，避免调用方改到缓存
+    first.clear()
+    assert anomaly.detect_anomalies(), "清空返回值不应影响缓存"

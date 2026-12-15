@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 from . import region_data
 
@@ -180,8 +181,9 @@ def _detect_declines(code: str, name: str, rows: list[region_data.RegionYield]) 
     ]
 
 
-def detect_anomalies() -> list[Anomaly]:
-    """扫描全部市州，返回按「等级 → 跌幅」排序的异常清单。"""
+@lru_cache(maxsize=1)
+def _detect_all() -> tuple[Anomaly, ...]:
+    """扫描并缓存的实现（CSV 只读一次，结果不随时间变化）。"""
     grouped = _serie_by_city()
     result: list[Anomaly] = []
     for spec in region_data.JILIN_CITIES:
@@ -195,4 +197,12 @@ def detect_anomalies() -> list[Anomaly]:
         result.extend(_detect_declines(spec.code, spec.short_name, rows))
 
     result.sort(key=lambda item: (LEVEL_ORDER.get(item.level, 9), item.change_pct))
-    return result
+    return tuple(result)
+
+
+def detect_anomalies() -> list[Anomaly]:
+    """扫描全部市州，返回按「等级 → 跌幅」排序的异常清单。
+
+    结果基于只读 CSV、进程内不会变化，故缓存；返回新 list 避免调用方改到缓存。
+    """
+    return list(_detect_all())

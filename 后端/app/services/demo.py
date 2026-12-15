@@ -245,7 +245,7 @@ class DemoAnswerer:
                 f"查询内置数据源：{name}逐年产量（无数据）",
             )
 
-        labels = [row.year for row in rows]
+        labels: list[str | int] = [row.year for row in rows]
         values = [round(row.yield_wan_t or 0.0, 2) for row in rows]
 
         # 找最大单年跌幅，作为结论里的重点（如通化 2020 −31.2%）
@@ -327,7 +327,7 @@ class DemoAnswerer:
                 "查询数据",
                 "查询内置数据源：延边州逐年产量（无数据）",
             )
-        labels = [int(row["year"]) for row in rows]
+        labels: list[str | int] = [int(row["year"]) for row in rows]
         values = [round(float(row["yield"]), 2) for row in rows]
         revenue = [round(float(row["revenue"]), 2) for row in rows]
         stats = self._data.query_statistics("yield")
@@ -408,7 +408,7 @@ class DemoAnswerer:
                 "查询数据",
                 "查询内置数据源：产值估算（缺少逐年产量）",
             )
-        labels = [int(row["year"]) for row in rows]
+        labels: list[str | int] = [int(row["year"]) for row in rows]
         revenue = [round(float(row["revenue"]), 2) for row in rows]
         peak = max(revenue)
         peak_year = labels[revenue.index(peak)]
