@@ -62,6 +62,18 @@ _KNOWLEDGE_SCORE_FLOOR = 5.5
 # 知识类回答总字数上限
 _MAX_KNOWLEDGE_CHARS = 520
 
+# 分析类提问（问原因 / 要建议）：兜底不能只念数据，要结合知识库给排查方向
+_ANALYSIS_INTENT = re.compile(
+    r"为什么|为何|原因|怎么回事|建议|怎么办|应对|措施|怎么防|怎么治|如何应对|如何防"
+)
+
+# 减产排查用到的通用农技主题（主题词用于从命中文档里挑相关句子）
+_CAUSE_TOPICS: tuple[tuple[str, str], ...] = (
+    ("低温冷害", "低温 冷害 水层"),
+    ("病虫害", "稻瘟病 防治 用药"),
+    ("施肥管理", "施肥 氮肥 钾肥"),
+)
+
 
 @dataclass
 class DemoAnswer:
@@ -181,6 +193,46 @@ class DemoAnswerer:
                 return spec
         return None
 
+    def _cause_and_advice(self) -> list[str]:
+        """用知识库组织「可能的减产因素 + 应对要点」（分析类问题的兜底）。
+
+        措辞必须克制：这是通用农技知识（低温冷害防御、病虫害防治、水层管理等），
+        不能断言就是该市当年实际原因。只给出「排查方向 + 应对参考」，
+        并注明需结合当年统计公报与农情核实，不做因果定论。
+        """
+        blocks: list[str] = []
+        sources: list[str] = []
+        for label, query in _CAUSE_TOPICS:
+            hits = self._retriever.search(query, 3)
+            if not hits or hits[0].score < _KNOWLEDGE_SCORE_FLOOR:
+                continue
+            top = hits[0]
+            content = (self._docs.get(top.title) or {}).get("content") or top.content
+            sentences = [s.strip() for s in _SENTENCE_SPLIT.split(content) if s.strip()]
+            keywords = query.split()
+            picked = [s for s in sentences if any(k in s for k in keywords)]
+            excerpt = ""
+            for sentence in picked or sentences:
+                if excerpt and len(excerpt) + len(sentence) > 90:
+                    break
+                excerpt += sentence
+                if len(excerpt) >= 90:
+                    break
+            if not excerpt:
+                continue
+            blocks.append(f"{label}：{excerpt}")
+            sources.append(f"《{top.title}》")
+
+        if not blocks:
+            return []
+
+        lines = [
+            "可能的减产因素与应对要点（通用农技知识，具体成因需结合当年统计公报与农情核实）："
+        ]
+        lines.extend(f"{i}. {block}" for i, block in enumerate(blocks, 1))
+        lines.append("来源：" + "、".join(dict.fromkeys(sources)))
+        return lines
+
     def _answer_single_city(
         self, name: str, code: str, question: str
     ) -> tuple[AskResponse, str, str]:
@@ -221,11 +273,19 @@ class DemoAnswerer:
                 f"历史峰值为 {peak.year} 年 {peak.yield_wan_t:.2f} 万吨，"
                 f"当前较峰值 {(last - (peak.yield_wan_t or 0)) / (peak.yield_wan_t or 1) * 100:+.1f}%。"
             )
-        if re.search(r"为什么|为何|原因|怎么回事", question):
-            parts.append(
-                "公开数据只提供年度产量，具体成因（低温冷害、病害、面积调减、统计口径修订等）"
-                "需结合当年公报与农情核实，这里不做主观推测。"
-            )
+        if _ANALYSIS_INTENT.search(question):
+            advice = self._cause_and_advice()
+            if advice:
+                parts.extend(advice)
+                parts.append(
+                    "另外，播种面积变化、统计口径修订等非农技因素也会造成年度数据波动，"
+                    "建议对照当年市州统计公报核实。"
+                )
+            else:
+                parts.append(
+                    "公开数据只提供年度产量，具体成因（低温冷害、病害、面积调减、统计口径修订等）"
+                    "需结合当年公报与农情核实，这里不做主观推测。"
+                )
 
         response = AskResponse(
             chart_config=ChartConfig(

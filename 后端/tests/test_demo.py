@@ -113,3 +113,28 @@ def test_stream_emits_steps_deltas_and_result() -> None:
     assert events[-1]["response"].demo is True
     joined = "".join(event["text"] for event in events if event["type"] == "delta")
     assert "稻瘟病" in joined
+
+
+def test_city_cause_question_gets_cause_and_advice() -> None:
+    """问某市骤降「为什么 / 怎么办」时，兜底要给农技排查方向，而不是只念数据。"""
+    result = _answer("四平市 2018 年出现「单年骤降」（较基准 -20.5%），可能有哪些原因？"
+                     "结合水稻生长与农技知识分析，并给出应对建议。")
+
+    assert result.response.labels, "仍应给出该市的逐年产量曲线"
+    summary = result.response.summary or ""
+    assert "四平市" in summary
+    assert "可能的减产因素与应对要点" in summary
+    assert "低温冷害" in summary
+    assert "稻瘟病" in summary
+    assert "来源：" in summary
+    # 克制：不得把通用农技说成该年实际成因
+    assert "需结合当年统计公报与农情核实" in summary
+
+
+def test_city_trend_question_does_not_inject_cause_block() -> None:
+    """只问产量（不问原因）时，不要硬塞原因/建议段落。"""
+    result = _answer("通化市 2025 年产量多少")
+
+    summary = result.response.summary or ""
+    assert "通化市" in summary
+    assert "可能的减产因素" not in summary
