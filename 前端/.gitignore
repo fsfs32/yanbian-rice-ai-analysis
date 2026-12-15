@@ -26,3 +26,6 @@ playwright-report/
 # Playwright E2E 产物
 test-results/
 playwright-report/
+
+# Vite/Vitest 临时配置产物
+*.timestamp-*
