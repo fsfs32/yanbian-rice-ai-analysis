@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     vision_model: str = "qwen3-vl-plus"
     vision_timeout_seconds: float = 45.0
 
+    # ------------------------------------------------------------------
+    # 限流：/api/ask 按客户端 IP 的令牌桶（防刷，控制模型调用成本）
+    # 本地压测或测试可设 RATE_LIMIT_ENABLED=false 关闭
+    # ------------------------------------------------------------------
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = 30
+    rate_limit_burst: int = 10
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_cors(cls, value: object) -> object:

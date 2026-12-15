@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ...core.config import settings
 from ...core.exceptions import AppError
+from ...core.ratelimit import TokenBucketLimiter, client_key
 from ...schemas import AskRequest
 from ...services.agent import AnalysisAgent
 from ...services.data_source import InMemoryRiceDataSource
@@ -36,11 +37,23 @@ _llm = LlmClient()
 _demo_answerer = DemoAnswerer(_data_source, _retriever)
 _demo = None if settings.llm_api_key.strip() else _demo_answerer
 _agent = AnalysisAgent(_llm, _tools, demo=_demo, fallback=_demo_answerer)
+# 按客户端 IP 的令牌桶：/api/ask 一次请求可触发多轮模型调用，无限流可被刷爆额度
+_limiter = TokenBucketLimiter(
+    per_minute=settings.rate_limit_per_minute,
+    burst=settings.rate_limit_burst,
+)
 
 
 @router.post("/ask", response_model=None)
 async def ask(request: AskRequest, raw: Request) -> JSONResponse | StreamingResponse:
     """核心接口：普通问答 / CSV 文件分析 / 流式输出三合一。"""
+    if settings.rate_limit_enabled and not _limiter.allow(client_key(raw)):
+        raise AppError(
+            "请求过于频繁，请稍后再试",
+            code="RATE_LIMITED",
+            status_code=429,
+        )
+
     accept = raw.headers.get("accept", "")
 
     if "text/event-stream" in accept:
