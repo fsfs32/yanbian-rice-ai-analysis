@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -22,9 +21,10 @@ from typing import Any
 from ..core.exceptions import ToolExecutionError
 from ..schemas import AgentStep, AskRequest, AskResponse, StepPhase
 from ..tools import ToolRegistry
-from . import region_data
 from .demo import DemoAnswerer
+from .fallback import ModelOutcome, maybe_fallback
 from .llm import LlmClient
+from .number_check import collect_numbers, verify_numbers
 from .stream_extract import SummaryExtractor
 
 # 演示模式下把结论切成小块下发，前端仍能边收边渲染
@@ -165,6 +165,7 @@ class AnalysisAgent:
         # 场景 A：无需查数据，模型直接提交答案（免去二次调用）
         if submit_call is not None:
             answer = self._parse_args(submit_call)
+            submitted = True
         # 场景 B：先查真实数据，再生成答案
         else:
             if data_calls:
@@ -186,7 +187,7 @@ class AnalysisAgent:
                     )
 
             final = await self._llm.chat(messages, tools=self._tools.schemas())
-            answer = self._extract_submit_answer(final)
+            answer, submitted = self._extract_submit_answer(final)
 
         steps.append(
             AgentStep(
@@ -200,8 +201,13 @@ class AnalysisAgent:
             )
         )
 
-        response = await self._validate_with_retry(messages, answer)
-        response = self._maybe_fallback(request, response)
+        response, submitted = await self._validate_with_retry(messages, answer, submitted)
+        response = maybe_fallback(
+            request,
+            response,
+            fallback=self._fallback,
+            outcome=ModelOutcome(submitted=submitted),
+        )
 
         if response.labels:
             steps.append(
@@ -257,6 +263,7 @@ class AnalysisAgent:
         yield {"type": "step", "step": understanding}
 
         answer: dict[str, Any] | None = None
+        submitted = False
         tool_rounds = 0
         tool_spent_ms = 0.0
         last_text = ""
@@ -284,6 +291,7 @@ class AnalysisAgent:
             if submit_call is not None:
                 # 模型按契约提交，收口
                 answer = self._parse_args(submit_call)
+                submitted = True
                 break
 
             data_calls = [c for c in calls if c["function"]["name"] != "submit_answer"]
@@ -314,7 +322,7 @@ class AnalysisAgent:
             started_at = time.perf_counter()
             for call in data_calls:
                 payload = self._execute_call(call)
-                self._collect_numbers(payload, known_numbers)
+                collect_numbers(payload, known_numbers)
                 messages.append(
                     {
                         "role": "tool",
@@ -358,16 +366,21 @@ class AnalysisAgent:
         yield {"type": "step", "step": computing}
 
         # 校验 + 纠错兜底（失败时会再发起一次非流式调用）
-        response = await self._validate_with_retry(messages, answer)
+        response, submitted = await self._validate_with_retry(messages, answer, submitted)
         # 模型没出图但属数据类问题时，用确定性引擎补图，保证用户永远看得到图
-        response = self._maybe_fallback(request, response)
+        response = maybe_fallback(
+            request,
+            response,
+            fallback=self._fallback,
+            outcome=ModelOutcome(submitted=submitted),
+        )
 
         # 数字核对：回答里出现的吨位数字，必须能在工具返回里找到出处
         if tool_rounds:
             checking = AgentStep(
                 phase=StepPhase.COMPUTING,
                 title="数据核对",
-                detail=self._verify_numbers(response.summary, known_numbers),
+                detail=verify_numbers(response.summary, known_numbers),
             )
             steps.append(checking)
             yield {"type": "step", "step": checking}
@@ -513,98 +526,6 @@ class AnalysisAgent:
     # 数字核对
     # ------------------------------------------------------------------
     @staticmethod
-    def _collect_numbers(payload: Any, out: set[float]) -> None:
-        """递归收集工具返回结构里的所有数值。"""
-        if isinstance(payload, dict):
-            for value in payload.values():
-                AnalysisAgent._collect_numbers(value, out)
-        elif isinstance(payload, list):
-            for item in payload:
-                AnalysisAgent._collect_numbers(item, out)
-        elif isinstance(payload, bool):
-            return
-        elif isinstance(payload, (int, float)):
-            out.add(round(float(payload), 2))
-
-    @staticmethod
-    def _verify_numbers(summary: str, known: set[float]) -> str:
-        """核对回答中的吨位数字能否追溯到工具返回。
-
-        判定分三种：直接命中某个返回值；由两个返回值的差或比推算得出；
-        都对不上则列为可疑。这里只核对与报告，不重生成——重写一轮的成本与延迟
-        不划算，把事实摊在可解释轨迹里更实在。
-        """
-        if not known:
-            return "本轮未调用数据工具，无数字可核对"
-
-        # 多语言单位：中文「万吨」、朝鲜语「만 톤」，以及英文换算后的 tonnes。
-        # 英文会把 21.85 万吨写成 218,500 tonnes，这里按下标把两类分开统计。
-        found_wan = re.findall(
-            r"(\d+(?:\.\d+)?)\s*(?:万吨|만\s*톤|만톤)",
-            summary,
-        )
-        # 英文吨：可带千分位，如 218,500 tonnes / 21.85 thousand tonnes
-        found_tonnes = re.findall(r"([\d,]+(?:\.\d+)?)\s*(?:tonnes|tons)", summary)
-        found = list(found_wan)
-        # tonnes 数值除以 1 万，换算回万吨后参与比对
-        for raw_ton in found_tonnes:
-            try:
-                value = float(raw_ton.replace(",", "")) / 10000
-            except ValueError:
-                continue
-            found.append(str(round(value, 2)))
-        if not found:
-            return f"结论未出现吨位数字；工具共返回 {len(known)} 个数值"
-
-        direct = derived = 0
-        unknown: list[str] = []
-        known_list = sorted(known)
-
-        for raw in found:
-            value = round(float(raw), 2)
-            if any(abs(value - k) <= 0.02 for k in known_list):
-                direct += 1
-                continue
-            if any(
-                abs(value - abs(a - b)) <= 0.05
-                for a in known_list
-                for b in known_list
-                if a != b
-            ):
-                derived += 1
-                continue
-            if any(
-                abs(value - round(a / b * 100, 1)) <= 0.2
-                for a in known_list
-                for b in known_list
-                if b and a != b
-            ):
-                derived += 1
-                continue
-            # 汇总：模型把多个返回值相加（如八市州合计），这是合理计算
-            if abs(value - round(sum(known_list), 2)) <= 0.2:
-                derived += 1
-                continue
-            # 概数：「22 万吨」这类无小数的说法，允许匹配某个已知值的整数部分
-            if "." not in raw and any(
-                int(value) == int(k) for k in known_list if abs(k) >= 1
-            ):
-                derived += 1
-                continue
-            unknown.append(raw)
-
-        parts = [f"结论含 {len(found)} 个吨位数字"]
-        if direct:
-            parts.append(f"{direct} 个直接来自工具返回")
-        if derived:
-            parts.append(f"{derived} 个为基于返回值的推算")
-        if unknown:
-            parts.append(f"{len(unknown)} 个未能直接对应（多为跨组汇总）：{'、'.join(unknown[:3])}")
-        else:
-            parts.append("全部可追溯")
-        return "｜".join(parts)
-
-    @staticmethod
     def _text_answer(text: str) -> dict[str, Any]:
         """模型没有按格式提交时的兜底：用它的自由文本作为回答。
 
@@ -630,43 +551,53 @@ class AnalysisAgent:
         }
 
     @staticmethod
-    def _extract_submit_answer(final: dict[str, Any]) -> dict[str, Any]:
-        """从最终回复中提取 submit_answer 工具的参数（含 content 兜底）。"""
+    def _extract_submit_answer(final: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        """从最终回复中提取答案，并返回它是否「按契约结构化提交」。
+
+        - ``submit_answer`` 工具参数或 JSON 内容 → ``submitted=True``；
+        - 模型直接说自由文本 → ``submitted=False``（可能是完整回答，也可能是
+          多轮工具调用中途停下的思考独白，由兜底层结合结构化信号处理）。
+        """
         message = final["choices"][0]["message"]
         for call in message.get("tool_calls", []):
             if call["function"]["name"] == "submit_answer":
-                return AnalysisAgent._parse_args(call)
+                return AnalysisAgent._parse_args(call), True
         content = (message.get("content") or "").strip()
         if content:
             try:
                 parsed = json.loads(content)
                 if isinstance(parsed, dict):
-                    return parsed
+                    return parsed, True
             except json.JSONDecodeError:
                 pass
             # 模型没走 submit_answer，直接说了话：当作纯文字回答
-            return AnalysisAgent._text_answer(content)
+            return AnalysisAgent._text_answer(content), False
         # 既没有工具调用也没有文字：给一句能照着做的引导
-        return AnalysisAgent._text_answer("")
+        return AnalysisAgent._text_answer(""), False
 
     # ------------------------------------------------------------------
     # 校验与兜底
     # ------------------------------------------------------------------
     async def _validate_with_retry(
-        self, messages: list[dict[str, Any]], answer: dict[str, Any]
-    ) -> AskResponse:
-        """契约校验；失败则注入纠错提示重试一次，仍失败则降级为纯文字兜底。"""
+        self, messages: list[dict[str, Any]], answer: dict[str, Any], submitted: bool
+    ) -> tuple[AskResponse, bool]:
+        """契约校验；失败则注入纠错提示重试一次，仍失败则降级为纯文字兜底。
+
+        返回 (响应, 是否按契约结构化提交)：``submitted`` 会透传给兜底层，
+        用于区分「模型给出了结论」与「模型只吐了自由文本」。
+        """
         try:
-            return AskResponse.model_validate(answer)
+            return AskResponse.model_validate(answer), submitted
         except Exception as first_exc:  # noqa: BLE001
             messages.append(
                 {"role": "user", "content": CORRECTION_PROMPT + f"（校验错误：{first_exc}）"}
             )
             retry = await self._llm.chat(messages, tools=self._tools.schemas())
             try:
-                return AskResponse.model_validate(self._extract_submit_answer(retry))
+                retry_answer, retry_submitted = self._extract_submit_answer(retry)
+                return AskResponse.model_validate(retry_answer), retry_submitted
             except Exception:  # noqa: BLE001
-                return self._fallback_text(answer)
+                return self._fallback_text(answer), False
 
     @staticmethod
     def _fallback_text(answer: dict[str, Any]) -> AskResponse:
@@ -675,91 +606,3 @@ class AnalysisAgent:
         if isinstance(summary, str) and summary.strip():
             return AskResponse.text_only(summary.strip()[:800])
         return AskResponse.text_only("抱歉，本次分析未能生成有效图表，请换一种问法重试。")
-
-    def _maybe_fallback(self, request: AskRequest, response: AskResponse) -> AskResponse:
-        """模型没出图时，用确定性引擎补一张图（仅对数据类问题生效）。
-
-        这不是「绕过模型」：模型正常产出图表时本方法直接返回原响应、完全不介入。
-        只有当模型多轮后仍未提交有效 labels/values（常见于第三方代理的
-        Function Calling 不稳定）时，才按同一份数据源、同一套口径重新组织图表，
-        保证「用户永远看得到图」，同时保留模型在标题等字段上已给出的信息。
-
-        纯知识类问题（如稻病防治）本就不该出图：此时兜底引擎返回的同样是纯文字，
-        直接沿用模型原文，不会被硬塞一张无关的图。
-        """
-        if self._fallback is None or request.csv is not None:
-            return response
-        if response.labels:
-            return response  # 模型已给出图表，无需兜底
-
-        try:
-            stub = self._fallback.answer(request)
-        except Exception:  # noqa: BLE001  兜底自身失败绝不能影响主链路
-            return response
-        stub_response = stub.response
-        if not stub_response.labels:
-            # 兜底引擎也认为此题不出图（纯知识/政策类），保留模型的文字结论
-            return response
-
-        # 地区一致性闸门：兜底引擎只擅长延边州的逐年趋势。
-        # 如果用户问的是其它市州，套用延边的图就是「问通化、给延边」的张冠李戴，
-        # 比不出图更糟。此时宁可只给文字 + 诚实说明，也绝不返回错地区的图。
-        if not self._fallback_region_matches(request.question, stub_response):
-            model_summary = (response.summary or "").strip()
-            # 模型若只给了思考独白，也不能当答案，换成诚实说明
-            if not model_summary or AnalysisAgent._looks_like_monologue(model_summary):
-                model_summary = (
-                    "这个问题需要按该市州的逐年数据核对。"
-                    "可以问「各市州产量对比」或换一种更具体的问法。"
-                )
-            return response.model_copy(update={"summary": model_summary})
-
-        # 数据类问题：用兜底图表数据。小结优先沿用模型已给的结论，
-        # 但若模型只吐了「我需要…让我再查…」这类思考独白（多轮调用中途断掉），
-        # 就改用兜底引擎自己干净的结论，避免把过程当答案展示给用户。
-        model_summary = (response.summary or "").strip()
-        if model_summary and not AnalysisAgent._looks_like_monologue(model_summary):
-            summary = model_summary
-        else:
-            summary = stub_response.summary
-        return stub_response.model_copy(update={"summary": summary})
-
-    _MONOLOGUE_MARKERS = ("我需要", "让我", "我将", "我接下来", "我先", "让我再", "接下来我将")
-
-    @staticmethod
-    def _looks_like_monologue(text: str) -> bool:
-        """判断一段文字是否是模型「思考过程」而非最终结论。
-
-        第三方代理的 Function Calling 不稳定时，模型可能只输出
-        「我需要对比…让我再查询…」就断掉，这类文字不能当答案直接展示。
-        """
-        head = text[:60]
-        return any(marker in head for marker in AnalysisAgent._MONOLOGUE_MARKERS)
-
-    @staticmethod
-    def _fallback_region_matches(question: str, stub: AskResponse) -> bool:
-        """问题的目标地区是否与兜底结果一致。
-
-        兜底引擎（DemoAnswerer）的图表只描述延边州。若问题点名了延边以外的
-        某个市州，而兜底结果里又没有该市州（标题/小结/数据维度都不含），
-        判为不匹配，调用方应放弃兜底，避免张冠李戴。
-        """
-        # 问题里提到的吉林省市州（用全称与简称都匹配）
-        mentioned = {
-            spec.short_name
-            for spec in region_data.JILIN_CITIES
-            if spec.short_name in question or spec.name in question
-        }
-        if not mentioned:
-            return True  # 没点名具体市州（如「产量趋势」），延边兜底可接受
-        if mentioned == {"延边州"}:
-            return True  # 问的就是延边，正是兜底擅长的地方
-
-        # 点名了延边以外的市州：只有当兜底结果确实覆盖该市州时才算匹配
-        haystack = " ".join(
-            [
-                stub.chart_config.title if stub.chart_config else "",
-                stub.summary or "",
-            ]
-        )
-        return any(name in haystack for name in mentioned)

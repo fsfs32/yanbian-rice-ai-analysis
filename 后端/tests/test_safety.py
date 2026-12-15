@@ -9,49 +9,50 @@ from __future__ import annotations
 
 from app.schemas import CsvAttachment
 from app.services.agent import AnalysisAgent
+from app.services.number_check import collect_numbers, verify_numbers
 
 
 class TestVerifyNumbers:
     """数字核对的四类判定。"""
 
     def test_direct_hit(self) -> None:
-        result = AnalysisAgent._verify_numbers("2025 年为 21.85 万吨", {21.85, 25.22})
+        result = verify_numbers("2025 年为 21.85 万吨", {21.85, 25.22})
         assert "直接来自工具返回" in result
         assert "全部可追溯" in result
 
     def test_derived_difference(self) -> None:
         # 21.93 - 21.85 = 0.08，属于差值推算
-        result = AnalysisAgent._verify_numbers("比上年减少 0.08 万吨", {21.93, 21.85})
+        result = verify_numbers("比上年减少 0.08 万吨", {21.93, 21.85})
         assert "推算" in result
         assert "全部可追溯" in result
 
     def test_derived_sum(self) -> None:
         # 四个市州合计，属于汇总
         values = {189.18, 141.68, 123.16, 99.50}
-        result = AnalysisAgent._verify_numbers("四市合计 553.52 万吨", values)
+        result = verify_numbers("四市合计 553.52 万吨", values)
         assert "全部可追溯" in result
 
     def test_rounded_approximation(self) -> None:
         # 「约 22 万吨」是 22.17 的取整
-        result = AnalysisAgent._verify_numbers("平均约 22 万吨", {22.17})
+        result = verify_numbers("平均约 22 万吨", {22.17})
         assert "全部可追溯" in result
 
     def test_unknown_number_flagged(self) -> None:
-        result = AnalysisAgent._verify_numbers("产量为 99.99 万吨", {21.85, 25.22})
+        result = verify_numbers("产量为 99.99 万吨", {21.85, 25.22})
         assert "未能直接对应" in result
         assert "99.99" in result
 
     def test_no_tool_values(self) -> None:
-        result = AnalysisAgent._verify_numbers("21.85 万吨", set())
+        result = verify_numbers("21.85 万吨", set())
         assert "无数字可核对" in result
 
     def test_no_numbers_in_summary(self) -> None:
-        result = AnalysisAgent._verify_numbers("产量整体平稳", {21.85})
+        result = verify_numbers("产量整体平稳", {21.85})
         assert "未出现吨位数字" in result
 
     def test_collect_numbers_nested(self) -> None:
         out: set[float] = set()
-        AnalysisAgent._collect_numbers(
+        collect_numbers(
             {"rows": [{"year": 2025, "yield": 21.85}], "meta": {"max": 25.22}}, out
         )
         assert 21.85 in out
@@ -60,7 +61,7 @@ class TestVerifyNumbers:
 
     def test_collect_numbers_ignores_bool(self) -> None:
         out: set[float] = set()
-        AnalysisAgent._collect_numbers({"ok": True, "value": 1.5}, out)
+        collect_numbers({"ok": True, "value": 1.5}, out)
         # bool 是 int 的子类，必须被跳过，否则 True 会变成 1
         assert out == {1.5}
 
