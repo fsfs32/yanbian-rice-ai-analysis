@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ...core.config import settings
 from ...core.exceptions import AppError
+from ...core.logging import logger
 from ...core.ratelimit import TokenBucketLimiter, client_key
 from ...schemas import AskRequest
 from ...services.agent import AnalysisAgent
@@ -89,7 +90,8 @@ async def _stream(request: AskRequest) -> AsyncIterator[str]:
         # 业务错误（如未配置 API Key）：把具体原因透传给前端
         yield f"data: {json.dumps({'delta': exc.message}, ensure_ascii=False)}\n\n"
     except Exception:  # noqa: BLE001
-        # 流式场景无法再返回错误状态码，降级为一条文本提示
+        # 流式场景无法再返回错误状态码：记日志（便于排查真实 bug）后降级为文本提示
+        logger.exception("stream ask failed")
         yield f"data: {json.dumps({'delta': '抱歉，AI 分析暂时不可用，请稍后重试。'}, ensure_ascii=False)}\n\n"
 
     yield "data: [DONE]\n\n"

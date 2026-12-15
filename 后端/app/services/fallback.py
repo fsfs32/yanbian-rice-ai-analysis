@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..core.logging import logger
 from ..schemas import AskRequest, AskResponse
 from . import region_data
 from .demo import DemoAnswerer
@@ -59,6 +60,7 @@ def maybe_fallback(
     try:
         stub = fallback.answer(request)
     except Exception:  # noqa: BLE001  兜底自身失败绝不能影响主链路
+        logger.exception("fallback engine failed; keep model response")
         return response
     stub_response = stub.response
     if not stub_response.labels:

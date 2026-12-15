@@ -18,7 +18,10 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from pydantic import ValidationError
+
 from ..core.exceptions import ToolExecutionError
+from ..core.logging import logger
 from ..schemas import AgentStep, AskRequest, AskResponse, StepPhase
 from ..tools import ToolRegistry
 from .demo import DemoAnswerer
@@ -588,7 +591,7 @@ class AnalysisAgent:
         """
         try:
             return AskResponse.model_validate(answer), submitted
-        except Exception as first_exc:  # noqa: BLE001
+        except ValidationError as first_exc:
             messages.append(
                 {"role": "user", "content": CORRECTION_PROMPT + f"（校验错误：{first_exc}）"}
             )
@@ -596,7 +599,8 @@ class AnalysisAgent:
             try:
                 retry_answer, retry_submitted = self._extract_submit_answer(retry)
                 return AskResponse.model_validate(retry_answer), retry_submitted
-            except Exception:  # noqa: BLE001
+            except (ValidationError, KeyError, IndexError, TypeError):  # 模型仍然不合契约
+                logger.warning("contract validation failed twice; degrade to text")
                 return self._fallback_text(answer), False
 
     @staticmethod
