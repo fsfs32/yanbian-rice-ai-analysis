@@ -7,13 +7,9 @@
 // - 县级视图左上角返回全省；面包屑始终显示当前层级
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import type {
-  AnomaliesResponse,
-  CountiesResponse,
-  RegionsResponse,
-  RegionYieldItem,
-} from '../../types';
-import { fetchAnomalies, fetchAvailableYears, fetchCounties, fetchRegions } from '../../api/regions';
+import type { CountiesResponse, RegionYieldItem } from '../../types';
+import { fetchCounties } from '../../api/regions';
+import { FALLBACK_YEAR, useRegionData } from '../../hooks/useRegionData';
 import {
   BRAND_GREEN,
   COUNTY_MAP_SOURCE_NOTE,
@@ -34,8 +30,6 @@ import AnomalyPanel from './AnomalyPanel';
 // 地图模块会把 ECharts 一起拉进来（约 600 KB），懒加载让外壳先出、地图后到
 const MapChart = lazy(() => import('./MapChart'));
 
-// 后端不可用时的兜底年份：与后端默认年份保持一致
-const FALLBACK_YEAR = 2025;
 const PROVINCE_MISSING_NOTE = '该年份暂无官方公布的产量数据';
 const COUNTY_MISSING_NOTE = '县级产量尚未录入';
 
@@ -51,13 +45,9 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
-  const [data, setData] = useState<RegionsResponse | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [anomalies, setAnomalies] = useState<AnomaliesResponse | null>(null);
-  const [anomaliesFailed, setAnomaliesFailed] = useState(false);
+  // 年份 / 市州产量 / 异常预警的远程状态在 hook 里（useRegionData）
+  const { data, failed, anomalies, anomaliesFailed, years, year, setYear } = useRegionData();
   const [selected, setSelected] = useState<string | null>(null);
-  const [years, setYears] = useState<number[]>([]);
-  const [year, setYear] = useState<number | null>(null);
 
   // 下钻状态：null = 省级视图
   const [drill, setDrill] = useState<DrillTarget | null>(null);
@@ -72,69 +62,6 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
   const lastDrillCodeRef = useRef<string | null>(null);
   // 窄屏下县级标签只留名称，名称 + 产量在 375px 宽度会互相压盖
   const compactMap = useMediaQuery('(max-width: 639px)');
-
-  // 年份列表来自后端 CSV，新增年份后无需改前端
-  useEffect(() => {
-    const controller = new AbortController();
-    let alive = true;
-
-    void fetchAvailableYears(controller.signal)
-      .then((payload) => {
-        if (!alive) return;
-        setYears(payload.years);
-        setYear(payload.default ?? payload.years[payload.years.length - 1] ?? FALLBACK_YEAR);
-      })
-      .catch(() => {
-        if (alive) setYear(FALLBACK_YEAR);
-      });
-
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (year === null) return;
-    const controller = new AbortController();
-    let alive = true;
-
-    void fetchRegions(year, controller.signal)
-      .then((payload) => {
-        if (!alive) return;
-        setData(payload);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
-
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, [year]);
-
-  // 异常预警：与年份无关（扫的是全部历史年份），进入页面拉一次即可
-  useEffect(() => {
-    const controller = new AbortController();
-    let alive = true;
-
-    void fetchAnomalies(controller.signal)
-      .then((payload) => {
-        if (!alive) return;
-        setAnomalies(payload);
-        setAnomaliesFailed(false);
-      })
-      .catch(() => {
-        if (alive) setAnomaliesFailed(true);
-      });
-
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, []);
 
   // 只在切换市州时清空县名与旧县数据：切年份时地图已注册、不会再回传区域名，
   // 清空会让县级排名误显示成「待录入」
@@ -187,7 +114,7 @@ export default function Dashboard({ onAsk, onOpenChat }: DashboardProps) {
       alive = false;
       controller.abort();
     };
-  }, [drill, year]);
+  }, [drill, year, setYear]);
 
   const provinceItems = useMemo<RegionYieldItem[]>(() => data?.cities ?? [], [data]);
   const drilledCity = drill

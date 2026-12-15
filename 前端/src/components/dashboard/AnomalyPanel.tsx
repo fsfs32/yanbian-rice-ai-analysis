@@ -109,6 +109,7 @@ export default function AnomalyPanel({ data, failed, onAsk, onFocusRegion }: Ano
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
+            aria-controls="anomaly-list"
             aria-label={open ? '收起预警清单' : '展开预警清单'}
             className="-mr-1 rounded-[6px] p-1 text-text-muted transition-colors duration-150 hover:bg-soft hover:text-text-primary"
           >
@@ -136,7 +137,11 @@ export default function AnomalyPanel({ data, failed, onAsk, onFocusRegion }: Ano
           )}
 
           {!failed && items.length > 0 && (
-            <ul className="max-h-[300px] min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
+            <ul
+              id="anomaly-list"
+              aria-label="产量异常条目"
+              className="max-h-[300px] min-h-0 flex-1 overflow-y-auto px-2 py-1.5"
+            >
               {items.map((item) => {
                 const style = LEVEL_STYLE[item.level];
                 const key = `${item.code}-${item.year}-${item.kind}`;
