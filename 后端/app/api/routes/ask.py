@@ -22,6 +22,7 @@ from ...schemas import AskRequest
 from ...services.agent import AnalysisAgent
 from ...services.data_source import InMemoryRiceDataSource
 from ...services.demo import DemoAnswerer
+from ...services.embedding import EmbeddingClient
 from ...services.llm import LlmClient
 from ...services.rag import KNOWLEDGE_DOCUMENTS, RagRetriever
 from ...tools import build_tool_registry
@@ -30,7 +31,9 @@ router = APIRouter(prefix="/api", tags=["ask"])
 
 # 进程级单例（真实环境可注入依赖容器 / 连接池）
 _data_source = InMemoryRiceDataSource()
-_retriever = RagRetriever(KNOWLEDGE_DOCUMENTS)
+# 配了 embedding_api_key 才启用语义召回；否则纯 BM25（离线可用）
+_embedding = EmbeddingClient() if settings.embedding_api_key.strip() else None
+_retriever = RagRetriever(KNOWLEDGE_DOCUMENTS, embedding=_embedding)
 _tools = build_tool_registry(_data_source, _retriever)
 _llm = LlmClient()
 # 无密钥时全程走演示模式；有密钥时仅作为「模型失败补图」的降级引擎。

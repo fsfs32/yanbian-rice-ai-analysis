@@ -59,6 +59,15 @@ class Settings(BaseSettings):
     vision_timeout_seconds: float = 45.0
 
     # ------------------------------------------------------------------
+    # Embedding（知识库语义检索，OpenAI 兼容协议）
+    # 未配置 embedding_api_key 时混合检索退化为纯 BM25，完全离线可用
+    # ------------------------------------------------------------------
+    embedding_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    embedding_api_key: str = ""
+    embedding_model: str = "text-embedding-v3"
+    embedding_timeout_seconds: float = 20.0
+
+    # ------------------------------------------------------------------
     # 限流：/api/ask 按客户端 IP 的令牌桶（防刷，控制模型调用成本）
     # 本地压测或测试可设 RATE_LIMIT_ENABLED=false 关闭
     # ------------------------------------------------------------------
