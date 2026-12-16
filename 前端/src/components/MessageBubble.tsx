@@ -7,6 +7,7 @@ import KpiCard from './KpiCard';
 import DataTable from './DataTable';
 import ReasoningSteps from './ReasoningSteps';
 import CopyButton from './CopyButton';
+import SpeakButton from './SpeakButton';
 import FollowupList from './FollowupList';
 
 interface MessageBubbleProps {
@@ -144,7 +145,8 @@ const MessageBubble = memo(function MessageBubble({ message, onFollowup }: Messa
             </span>
           )}
           {message.content && (
-            <span className="ml-auto">
+            <span className="ml-auto flex items-center gap-1">
+              <SpeakButton text={message.content} />
               <CopyButton text={message.content} />
             </span>
           )}
