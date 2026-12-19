@@ -1,6 +1,8 @@
 // 地图看板的远程数据：可选年份、某年市州产量、异常预警。
-// 三个只读 GET 各自可中止：切换年份 / 卸载页面时旧请求作废，不回写过期数据。
+// 三个只读 GET 交给 TanStack Query：缓存、去重、失效、请求取消都由它负责，
+// 切换年份即改变 queryKey，旧请求自动作废、不回写过期数据。
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { fetchAnomalies, fetchAvailableYears, fetchRegions } from '../api/regions';
 import type { AnomaliesResponse, RegionsResponse } from '../types';
 
@@ -17,76 +19,49 @@ export interface RegionDataState {
   setYear: Dispatch<SetStateAction<number | null>>;
 }
 
+// 年份列表与异常预警与年份无关、数据稳定，缓存 5 分钟避免重复请求
+const STALE_TIME_MS = 5 * 60 * 1000;
+
 export function useRegionData(): RegionDataState {
-  const [data, setData] = useState<RegionsResponse | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [anomalies, setAnomalies] = useState<AnomaliesResponse | null>(null);
-  const [anomaliesFailed, setAnomaliesFailed] = useState(false);
-  const [years, setYears] = useState<number[]>([]);
   const [year, setYear] = useState<number | null>(null);
 
-  // 年份列表来自后端 CSV，新增年份后无需改前端
+  const yearsQuery = useQuery({
+    queryKey: ['regions', 'years'],
+    queryFn: ({ signal }) => fetchAvailableYears(signal),
+    staleTime: STALE_TIME_MS,
+  });
+
+  const anomaliesQuery = useQuery({
+    queryKey: ['regions', 'anomalies'],
+    queryFn: ({ signal }) => fetchAnomalies(signal),
+    staleTime: STALE_TIME_MS,
+  });
+
+  // 年份默认值：年份列表到达后落到默认/最新；列表请求失败则兜底年份
   useEffect(() => {
-    const controller = new AbortController();
-    let alive = true;
+    if (year !== null) return;
+    if (yearsQuery.data) {
+      const payload = yearsQuery.data;
+      setYear(payload.default ?? payload.years[payload.years.length - 1] ?? FALLBACK_YEAR);
+    } else if (yearsQuery.isError) {
+      setYear(FALLBACK_YEAR);
+    }
+  }, [year, yearsQuery.data, yearsQuery.isError]);
 
-    void fetchAvailableYears(controller.signal)
-      .then((payload) => {
-        if (!alive) return;
-        setYears(payload.years);
-        setYear(payload.default ?? payload.years[payload.years.length - 1] ?? FALLBACK_YEAR);
-      })
-      .catch(() => {
-        if (alive) setYear(FALLBACK_YEAR);
-      });
+  const regionsQuery = useQuery({
+    queryKey: ['regions', 'byYear', year],
+    queryFn: ({ signal }) => fetchRegions(year as number, signal),
+    enabled: year !== null,
+    staleTime: STALE_TIME_MS,
+  });
 
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (year === null) return;
-    const controller = new AbortController();
-    let alive = true;
-
-    void fetchRegions(year, controller.signal)
-      .then((payload) => {
-        if (!alive) return;
-        setData(payload);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
-
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, [year]);
-
-  // 异常预警：与年份无关（扫的是全部历史年份），进入页面拉一次即可
-  useEffect(() => {
-    const controller = new AbortController();
-    let alive = true;
-
-    void fetchAnomalies(controller.signal)
-      .then((payload) => {
-        if (!alive) return;
-        setAnomalies(payload);
-        setAnomaliesFailed(false);
-      })
-      .catch(() => {
-        if (alive) setAnomaliesFailed(true);
-      });
-
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, []);
-
-  return { data, failed, anomalies, anomaliesFailed, years, year, setYear };
+  return {
+    data: regionsQuery.data ?? null,
+    failed: regionsQuery.isError,
+    anomalies: anomaliesQuery.data ?? null,
+    anomaliesFailed: anomaliesQuery.isError,
+    years: yearsQuery.data?.years ?? [],
+    year,
+    setYear,
+  };
 }
