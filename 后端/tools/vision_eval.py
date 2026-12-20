@@ -141,6 +141,30 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
     def ratio(numerator: int, denominator: int) -> float | None:
         return round(numerator / denominator * 100, 1) if denominator else None
 
+    by_expected: dict[str, dict[str, Any]] = {}
+    confusion: dict[str, dict[str, int]] = {}
+    for label in sorted({r["expected"] for r in ok_results}):
+        subset = [r for r in ok_results if r["expected"] == label]
+        correct = sum(
+            1
+            for r in subset
+            if (r["status"] == "uncertain" if label == "uncertain" else (
+                r["status"] == "ok" and r["predicted"] == label
+            ))
+        )
+        abstain = sum(1 for r in subset if r["status"] == "uncertain")
+        by_expected[label] = {
+            "total": len(subset),
+            "correct": correct,
+            "accuracy_pct": ratio(correct, len(subset)),
+            "abstain": abstain,
+            "abstain_rate_pct": ratio(abstain, len(subset)),
+        }
+        buckets = confusion.setdefault(label, {})
+        for r in subset:
+            key = str(r["predicted"])
+            buckets[key] = buckets.get(key, 0) + 1
+
     return {
         "total": total,
         "errors": errors,
@@ -157,6 +181,8 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
         "uncertain_total": len(uncertain),
         "uncertain_correct": uncertain_correct,
         "uncertain_abstain_rate_pct": ratio(uncertain_correct, len(uncertain)),
+        "by_expected": by_expected,
+        "confusion": confusion,
     }
 
 

@@ -244,6 +244,8 @@ flowchart LR
 ├── docs/
 │   ├── ai-history/               # AI Prompt 历史快照与会话导出（比赛材料）
 │   ├── 延边大米-AI数据分析平台-技术文档.pdf
+│   ├── 视觉模型评测报告.md        # 公开数据集真实图片评测与局限
+│   ├── vision-eval-2026-12-20.json # 逐图评测结果
 │   └── screenshots/              # README 引用的界面截图（含改版前后）
 └── README.md
 ```
@@ -297,12 +299,14 @@ flowchart LR
 | `前端: npm run build` | 生产构建（ECharts + 端侧模型按需分包 + 懒加载） | 通过 |
 | `前端: npm run build-storybook` | Storybook 组件故事静态构建 | 通过 |
 | `后端: tools/rag_eval.py` | 30 条真实问法的 Recall@1/@3 | 30/30、30/30 |
+| `后端: tools/vision_eval.py` | 33 张公开标注图片 + 负样本的视觉初筛 | 支持病种 Top-1 7/20；详见评测报告 |
 | `后端: tools/stream_check.py` | 流式片段数与首末跨度 | 需真实密钥；演示模式会明确标注 |
 
 ### AI 效果评测
 
 - **RAG**：`后端/tools/rag_eval.py` 输出 Recall@1/@3，并做“关闭口语改写”的对照；配置 `EMBEDDING_API_KEY` 后会追加纯 BM25 与 BM25 + 向量混合的对照结果，未配置时明确标注只跑了纯 BM25。
 - **视觉**：`后端/tools/vision_eval.py --manifest <清单.json>` 在带标签的水稻图片集上统计病名准确率、拒识率与 uncertain 判定；仓库不附带图片数据，避免版权和体积问题。清单格式和运行方法见 [后端/README.md](后端/README.md)。
+- **2026-12-20 视觉实测**：在 UCI *Rice Leaf Diseases*（CC BY 4.0，3 类 120 张）中每类随机抽 10 张，并加入 3 张负样本，共 33 张。当前 `qwen3-vl-plus` 配置下，支持病种 Top-1 为 7/20（35.0%），已作答 8/20（已作答正确率 87.5%），白叶枯病与胡麻叶斑病分别为 1/10、6/10；13 张应拒识样本中 7 张正确拒识。详见 [视觉模型评测报告](docs/视觉模型评测报告.md)。
 - 评测结果只代表当前配置与测试集，不能替代真实农技人员诊断；视觉初筛结论仍固定展示免责声明。
 
 **AI 协作记录**

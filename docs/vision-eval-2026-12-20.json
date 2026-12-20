@@ -1,0 +1,435 @@
+{
+  "evaluated_at": "2026-12-20",
+  "model": "qwen3-vl-plus",
+  "evaluation_script": "backend/tools/vision_eval.py",
+  "dataset": {
+    "name": "Rice Leaf Diseases",
+    "publisher": "UCI Machine Learning Repository",
+    "doi": "10.24432/C5R013",
+    "url": "https://archive.ics.uci.edu/dataset/486/rice+leaf+diseases",
+    "license": "CC BY 4.0",
+    "citation": "Shah, J., Prajapati, H., & Dabhi, V. (2017). Rice Leaf Diseases [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5R013"
+  },
+  "sample": {
+    "method": "每类固定随机种子 42 抽 10 张，另加 3 张项目内负样本",
+    "total": 33,
+    "negative_assets": [
+      "hero.jpg",
+      "logo.png",
+      "map-dashboard.png"
+    ],
+    "preprocessing": "最长边 1280px，JPEG quality 82，与前端口径一致"
+  },
+  "metrics": {
+    "total": 33,
+    "errors": 0,
+    "overall_accuracy_pct": 42.4,
+    "disease_total": 20,
+    "disease_correct": 7,
+    "disease_top1_accuracy_pct": 35.0,
+    "disease_answered": 8,
+    "disease_abstain": 12,
+    "disease_abstain_rate_pct": 60.0,
+    "disease_answered_accuracy_pct": 87.5,
+    "uncertain_total": 13,
+    "uncertain_correct": 7,
+    "uncertain_abstain_rate_pct": 53.8,
+    "by_expected": {
+      "uncertain": {
+        "total": 13,
+        "correct": 7,
+        "accuracy_pct": 53.8,
+        "abstain": 7,
+        "abstain_rate_pct": 53.8
+      },
+      "白叶枯病": {
+        "total": 10,
+        "correct": 1,
+        "accuracy_pct": 10.0,
+        "abstain": 8,
+        "abstain_rate_pct": 80.0
+      },
+      "胡麻叶斑病": {
+        "total": 10,
+        "correct": 6,
+        "accuracy_pct": 60.0,
+        "abstain": 4,
+        "abstain_rate_pct": 40.0
+      }
+    },
+    "confusion": {
+      "uncertain": {
+        "胡麻叶斑病": 5,
+        "uncertain": 7,
+        "稻瘟病": 1
+      },
+      "白叶枯病": {
+        "uncertain": 8,
+        "白叶枯病": 1,
+        "胡麻叶斑病": 1
+      },
+      "胡麻叶斑病": {
+        "胡麻叶斑病": 6,
+        "uncertain": 4
+      }
+    }
+  },
+  "groups": {
+    "bacterial_leaf_blight": {
+      "n": 10,
+      "correct": 1,
+      "accuracy_pct": 10.0,
+      "abstain": 8
+    },
+    "brown_spot": {
+      "n": 10,
+      "correct": 6,
+      "accuracy_pct": 60.0,
+      "abstain": 4
+    },
+    "leaf_smut": {
+      "n": 10,
+      "correct": 4,
+      "accuracy_pct": 40.0,
+      "abstain": 4
+    },
+    "negative": {
+      "n": 3,
+      "correct": 3,
+      "accuracy_pct": 100.0,
+      "abstain": 3
+    }
+  },
+  "results": [
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0375.JPG",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0366.jpg",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0385.jpg",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0383.JPG",
+      "expected": "白叶枯病",
+      "status": "ok",
+      "predicted": "白叶枯病",
+      "confidence": 0.85,
+      "raw_disease": "白叶枯病",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0382.JPG",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0376.JPG",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0374.JPG",
+      "expected": "白叶枯病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.75,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0373.JPG",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0398.JPG",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "bacterial_leaf_blight",
+      "image": "Bacterial leaf blight/DSC_0702.jpg",
+      "expected": "白叶枯病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0101.jpg",
+      "expected": "胡麻叶斑病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0107.jpg",
+      "expected": "胡麻叶斑病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0115.jpg",
+      "expected": "胡麻叶斑病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0116.jpg",
+      "expected": "胡麻叶斑病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0324.JPG",
+      "expected": "胡麻叶斑病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0394.jpg",
+      "expected": "胡麻叶斑病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0114.jpg",
+      "expected": "胡麻叶斑病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0303.JPG",
+      "expected": "胡麻叶斑病",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.75,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0333.JPG",
+      "expected": "胡麻叶斑病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "brown_spot",
+      "image": "Brown spot/DSC_0323.JPG",
+      "expected": "胡麻叶斑病",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0514.jpg",
+      "expected": "uncertain",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0330.jpg",
+      "expected": "uncertain",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.75,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0293.JPG",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0318.JPG",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0504.jpg",
+      "expected": "uncertain",
+      "status": "ok",
+      "predicted": "稻瘟病",
+      "confidence": 0.85,
+      "raw_disease": "稻瘟病（叶瘟）",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0338.JPG",
+      "expected": "uncertain",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.75,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0515.jpg",
+      "expected": "uncertain",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0317.JPG",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.3,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0321.JPG",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.4,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "leaf_smut",
+      "image": "Leaf smut/DSC_0507.jpg",
+      "expected": "uncertain",
+      "status": "ok",
+      "predicted": "胡麻叶斑病",
+      "confidence": 0.85,
+      "raw_disease": "胡麻叶斑病",
+      "error": null
+    },
+    {
+      "group": "negative",
+      "image": "project-asset/hero.jpg",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.2,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "negative",
+      "image": "project-asset/logo.jpg",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.0,
+      "raw_disease": "无法确定",
+      "error": null
+    },
+    {
+      "group": "negative",
+      "image": "project-asset/map-dashboard.jpg",
+      "expected": "uncertain",
+      "status": "uncertain",
+      "predicted": "uncertain",
+      "confidence": 0.0,
+      "raw_disease": "无法确定",
+      "error": null
+    }
+  ]
+}
