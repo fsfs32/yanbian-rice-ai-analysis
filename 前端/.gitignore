@@ -29,3 +29,6 @@ playwright-report/
 
 # Vite/Vitest 临时配置产物
 *.timestamp-*
+
+# Storybook 静态构建产物
+storybook-static/

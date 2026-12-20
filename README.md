@@ -33,7 +33,7 @@
 | 省市对比 | 「吉林省各市州产量对比」 | 已公布市州柱状图 + 排名说明（缺数据的标未公布） |
 | 产值口径 | 「稻谷产值怎么估算的」 | 产值曲线 + 口径说明（估算，非官方销售额） |
 | 农技知识 | 「稻瘟病怎么防治」「插秧后水层多深」 | 知识库原文摘录 + 来源标注 |
-| **拍照识别** | 右侧 AI 栏点「拍照识别病虫害」，拍照或选图 | 浏览器压缩上传 → 视觉模型初筛病名/置信度/可见依据 → 知识库防治要点；低置信度强制标「需人工复核」 |
+| **拍照识别** | 右侧 AI 栏点「拍照识别病虫害」，拍照或选图 | 浏览器压缩上传 → 视觉模型初筛病名/置信度/可见依据 → 知识库防治要点；低置信度强制标「需人工复核」；云端不可用时降级到浏览器端模型预筛（同样标「需人工复核」） |
 | 文件分析 | 上传 CSV（≤5MB） | 本地数据画像 + 图表/表格；有密钥时交由 AI 解读 |
 | 交互 | 地图点选、图表点选、推荐追问、语音提问、导出 PNG/CSV | 追问式分析闭环 |
 
@@ -71,7 +71,7 @@
 依赖清单（完整版本以仓库文件为准）：
 
 - 后端 `后端/requirements.txt`：`fastapi`、`uvicorn[standard]`、`pydantic`、`pydantic-settings`、`httpx`、`python-dotenv`；开发测试加 `pytest`（`requirements-dev.txt`）。
-- 前端 `前端/package.json`：`react`、`react-dom`、`echarts`、`echarts-for-react`、`lucide-react`；构建与测试用 `vite`、`typescript`、`tailwindcss` v4、`vitest`、`eslint`。
+- 前端 `前端/package.json`：`react`、`react-dom`、`echarts`、`echarts-for-react`、`lucide-react`、`@tanstack/react-query`、`@huggingface/transformers`；构建、测试与组件文档用 `vite`、`typescript`、`tailwindcss` v4、`vitest`、`eslint`、`storybook`。
 
 ### 3.2 环境变量模板
 
@@ -87,6 +87,7 @@ Copy-Item 后端\.env.example 后端\.env
 | `LLM_BASE_URL` / `LLM_MODEL` | `后端/.env` | 否 | 默认 DeepSeek；也可换 OpenAI / Moonshot / 通义千问等兼容端点 |
 | `CORS_ORIGINS` | `后端/.env` | 否 | 默认允许 `localhost:5173` 与 `127.0.0.1:5173` |
 | `VITE_API_BASE_URL` | `前端/.env` | 否 | 默认 `http://127.0.0.1:8000`，端口不变无需修改 |
+| `VITE_LOCAL_MODEL` | `前端/.env` | 否 | 端侧预筛的 Hugging Face 模型 id，默认 `Xenova/vit-base-patch16-224`（通用图像分类，可换专用模型） |
 
 ### 3.3 启动步骤
 
@@ -154,7 +155,7 @@ flowchart LR
   RAG -.->|同一批工具| MCP
 ```
 
-- **前端**：React 18 + TypeScript + Vite + Tailwind CSS v4 + ECharts（按需引入、懒加载）
+- **前端**：React 18 + TypeScript + Vite + Tailwind CSS v4 + ECharts（按需引入、懒加载）+ TanStack Query（看板数据缓存）；拍照识别云端不可用时用 Transformers.js 在浏览器端做图像预筛；组件文档用 Storybook（`npm run storybook`）
 - **后端**：FastAPI + Pydantic v2；`POST /api/ask`（问答，JSON / SSE）+ `POST /api/diagnose`（拍照识别病虫害）+ `GET /api/regions`、`GET /api/regions/years`、`GET /api/regions/counties`（看板、年份列表与县级下钻的只读数据，不走模型）
 - **模型**：DeepSeek / 通义千问（OpenAI 兼容协议），Function Calling；视觉初筛使用通义千问 VL（`qwen3-vl-plus`，可配）
 - **检索**：BM25 稀疏检索，纯标准库实现（中文单字 + 双字 bigram）
@@ -170,7 +171,7 @@ flowchart LR
 5. **MCP 工具集成。** `后端/mcp_server.py` 用纯标准库实现 MCP over stdio，把同一批工具暴露给 Claude Desktop、IDE 插件等任意 MCP 客户端，与 Web 链路共享数据口径。
 6. **安全与兜底。** CSV 内容按「数据区/指令区」隔离，防提示词注入；接口入参限长（问题 ≤500 字、历史 ≤6 轮、CSV 句柄限行）；错误统一归一化，不向用户暴露堆栈。
 7. **真流式。** 最终答案是工具参数里的 JSON，流式时分片到达；项目实现了增量解析器，边收边把 `summary` 抠出来下发。配置真实密钥时实测一次数据类回答约 300 个片段、首末跨度约 1.3 秒（复跑：`后端/tools/stream_check.py`）。
-8. **多模态初筛（拍照识别）。** 照片在浏览器端压到 1280px 再上传，视觉模型只输出受约束的 JSON（病名/置信度/严重度/可见依据）；服务端做病名白名单与 0.5 置信度阈值，非水稻、模糊或低置信度一律降级为 `uncertain`，界面显示「需人工复核」。防治要点不由视觉模型生成，而是按病名检索 BM25 知识库原文，避免编造农药剂量。
+8. **多模态初筛（拍照识别）。** 照片在浏览器端压到 1280px 再上传，视觉模型只输出受约束的 JSON（病名/置信度/严重度/可见依据）；服务端做病名白名单与 0.5 置信度阈值，非水稻、模糊或低置信度一律降级为 `uncertain`，界面显示「需人工复核」。防治要点不由视觉模型生成，而是按病名检索 BM25 知识库原文，避免编造农药剂量。未配置视觉模型或云端调用失败时，前端按需懒加载 Transformers.js，在浏览器本地做端侧图像预筛，结果固定标为「需人工复核」并说明通用模型的局限；端侧也不可用时才回到错误提示，不伪造识别结论。
 
 ## 六、演示模式（没有密钥也能完整演示）
 
@@ -180,7 +181,7 @@ flowchart LR
 - 病虫害/栽培/政策类问题 → 检索内置知识库，按原文摘录作答并标来源；
 - 寒暄、范围外问题 → 说明能力边界，不硬套产量图。
 
-拍照识别依赖 `VISION_API_KEY`：未配置或模型未开通时，入口仍然可见，但会明确提示「未配置视觉模型密钥 / 模型未开通」，不会伪造识别结果。
+拍照识别依赖 `VISION_API_KEY`：未配置或模型未开通时，入口仍然可见；云端不可用会先降级到浏览器端本地模型做预筛并标「需人工复核」，端侧模型也不可用时才明确提示失败原因，不会伪造识别结果。
 
 界面会标注「演示模式」，顶栏也不会显示模型名。这是有意的降级设计：第一次拿到项目的人不填密钥也能完整走通流程。
 
@@ -190,12 +191,18 @@ flowchart LR
 吉林省水稻产量一张图/
 ├── 一键启动.bat                  # 唯一的入口脚本：启动 / 停止 / 打包
 ├── 前端/                         # React + TS 单页应用
+│   ├── .storybook/               # Storybook 配置（复用 Vite + Tailwind）
 │   ├── src/components/dashboard/ # 一张图：地图、排名、明细、KPI
+│   ├── src/components/stories/   # 组件故事（对话 / 拍照识别 / 展示组件）
 │   ├── src/components/AssistantRail.tsx  # 右侧辅助对话栏（窄屏为抽屉）
-│   ├── src/components/PhotoDiagnose.tsx  # 拍照识别病虫害（压缩、预览、初筛结果卡）
-│   ├── src/hooks/useChat.ts      # 唯一的数据编排入口（对话）
+│   ├── src/components/PhotoDiagnose.tsx  # 拍照识别流程（压缩、预览、云端/端侧降级）
+│   ├── src/components/DiagnoseResultCard.tsx # 识别结果卡（初筛命中 / 待人工复核）
+│   ├── src/hooks/useChat.ts      # 对话数据编排入口
+│   ├── src/hooks/chatReducer.ts  # 消息状态 reducer（纯函数）
+│   ├── src/hooks/chatRequest.ts  # SSE 请求重试 + 打字机
 │   ├── src/api/                  # 请求封装（/api/ask、/api/diagnose、/api/regions*）
 │   ├── src/utils/                # 校验、CSV 解析、图表/地图配置、KPI、导出
+│   ├── src/utils/localClassify.ts # 端侧 AI 图像预筛（Transformers.js，懒加载）
 │   ├── public/geo/jilin.json     # 吉林省九市州边界（本地发布，离线可用）
 │   ├── public/geo/counties_*.json # 九市州的县级边界（下钻时按需加载）
 │   └── public/                   # logo、hero 图
@@ -206,13 +213,15 @@ flowchart LR
 │   ├── app/data/jilin_rice.csv   # 产量数据（唯一来源：省 / 市州 / 县，含 parent_code）
 │   ├── app/services/region_data.py  # CSV 读取与口径计算
 │   ├── app/services/agent.py     # Agent 编排（多轮工具调用 + 兜底）
-│   ├── app/services/demo.py      # 演示模式应答器
+│   ├── app/services/demo.py      # 演示模式应答器（意图分流 + 知识类回答）
+│   ├── app/services/demo_city.py # 市州数据回答（match_city / cause_and_advice / answer_cities）
+│   ├── app/services/demo_common.py # 共享常量 + text_answer
 │   ├── app/services/diagnose.py  # 视觉初筛归一化 + 知识库防治建议
 │   ├── app/services/rag/         # BM25 检索器 + 13 篇知识库
 │   ├── app/schemas.py            # 数据契约（前后端唯一权威）
 │   ├── app/tools.py              # Function Calling 工具注册表
 │   ├── mcp_server.py             # MCP Server（stdio）
-│   ├── tests/                    # 74 项单元测试
+│   ├── tests/                    # 102 项单元测试
 │   └── tools/                    # rag_eval（检索评测）、stream_check（流式实测）
 ├── docs/
 │   ├── ai-history/               # AI Prompt 历史快照与会话导出（比赛材料）
@@ -242,7 +251,7 @@ flowchart LR
 | `VISION_TIMEOUT_SECONDS` | `45` | 单次识图超时（视觉模型首包比文本慢） |
 | `CORS_ORIGINS` | 本地 5173 | 放行的前端来源（线上演示改成你的域名） |
 
-前端只有一个变量：`VITE_API_BASE_URL`（默认 `http://127.0.0.1:8000`），**不含任何模型 Key**。
+前端变量：`VITE_API_BASE_URL`（默认 `http://127.0.0.1:8000`）与可选的 `VITE_LOCAL_MODEL`（端侧预筛模型 id，默认 `Xenova/vit-base-patch16-224`），**不含任何模型 Key**。
 
 **密钥如何隐藏（对应赛事提交要求）**：
 
@@ -255,10 +264,12 @@ flowchart LR
 
 | 命令 | 覆盖内容 | 当前结果 |
 |---|---|---|
-| `后端: pytest` | Agent 编排、工具、RAG、Schema 校验、安全回归、演示模式、MCP、地区数据口径、县级下钻 | 65 passed |
-| `前端: npm test` | KPI 计算、单位口径、响应校验、演示兜底、图表系列名、数据抽稀、排名与色阶 | 37 passed |
+| `后端: pytest --cov=app` | Agent 编排、工具、RAG、Schema 校验、安全回归、演示模式、MCP、地区数据口径、县级下钻 | 102 passed，行覆盖率 83% |
+| `前端: npm test` | KPI 计算、单位口径、响应校验、演示兜底、reducer、组件交互、端侧图像预筛 | 65 passed |
+| `前端: npm run test:coverage` | Vitest v8 覆盖率（语句 / 分支 / 函数 / 行） | 语句 22.02%，分支 66.02%（utils 层高，容器组件低） |
 | `前端: npm run typecheck` | TypeScript 严格模式 | 通过 |
-| `前端: npm run build` | 生产构建（ECharts + 地图单独分包 + 懒加载） | 通过 |
+| `前端: npm run build` | 生产构建（ECharts + 端侧模型按需分包 + 懒加载） | 通过 |
+| `前端: npm run build-storybook` | Storybook 组件故事静态构建 | 通过 |
 | `后端: tools/rag_eval.py` | 30 条真实问法的 Recall@1/@3 | 30/30、30/30 |
 | `后端: tools/stream_check.py` | 流式片段数与首末跨度 | 需真实密钥；演示模式会明确标注 |
 

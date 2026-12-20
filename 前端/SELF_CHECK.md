@@ -52,8 +52,9 @@
 
 ## 构建与文档
 
-- [ ] `npm run build`、`npm run typecheck`、`npm run lint`、`npm test` 全部通过
-- [ ] 后端 `pytest` 48 项通过
+- [ ] `npm run build`、`npm run build-storybook`、`npm run typecheck`、`npm run lint`、`npm test` 全部通过
+- [ ] `npm run test:coverage` 能输出语句 / 分支 / 函数 / 行覆盖率
+- [ ] 后端 `pytest` 102 项通过
 - [ ] `.env` 未被提交（在 `.gitignore` 中）
 - [x] README 的团队信息已填写（李梓帅、刘桐、侯锡宁；指导教师 马桂香、尹锁强）
 - [ ] README 含环境变量、依赖清单、运行方式、第三方许可证与 AI 工具使用说明

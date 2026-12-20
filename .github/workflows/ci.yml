@@ -36,7 +36,7 @@ jobs:
         run: pytest --cov=app --cov-report=term-missing
 
   frontend:
-    name: 前端 · lint + 类型 + 测试 + 构建
+    name: 前端 · lint + 类型 + 测试与覆盖率 + 构建 + Storybook
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -59,11 +59,14 @@ jobs:
       - name: TypeScript 类型检查
         run: npm run typecheck
 
-      - name: Vitest 单元与组件测试
-        run: npm test
+      - name: Vitest 单元与组件测试 + 覆盖率
+        run: npm run test:coverage
 
       - name: 生产构建
         run: npm run build
+
+      - name: Storybook 静态构建
+        run: npm run build-storybook
 
   e2e:
     name: E2E 冒烟 · Playwright（真实浏览器）

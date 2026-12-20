@@ -12,6 +12,7 @@ import {
 import { diagnoseImage } from '../api/diagnoseApi';
 import DiagnoseResultCard from './DiagnoseResultCard';
 import { compressImage } from '../utils/compressImage';
+import { buildLocalDiagnosis, classifyImageLocal } from '../utils/localClassify';
 import type { DiagnosisResult, SendQuestion } from '../types';
 
 interface PhotoDiagnoseProps {
@@ -19,7 +20,8 @@ interface PhotoDiagnoseProps {
   onAsk: SendQuestion;
 }
 
-type Phase = 'pick' | 'preview' | 'loading' | 'result' | 'error';
+// local：云端视觉模型不可用，正在用浏览器端模型初筛（首次需下载模型，耗时更长）
+type Phase = 'pick' | 'preview' | 'loading' | 'local' | 'result' | 'error';
 
 const PICK_ERROR: Record<string, string> = {
   NOT_IMAGE: '请选择一张图片',
@@ -174,7 +176,7 @@ export default function PhotoDiagnose({ onClose, onAsk }: PhotoDiagnoseProps) {
   };
 
   const startDiagnose = async () => {
-    if (!blob || phase === 'loading') return;
+    if (!blob || phase === 'loading' || phase === 'local') return;
     setError('');
     setPhase('loading');
     const controller = new AbortController();
@@ -187,6 +189,17 @@ export default function PhotoDiagnose({ onClose, onAsk }: PhotoDiagnoseProps) {
     if (outcome.ok) {
       setResult(outcome.data);
       setPhase('result');
+    } else if (preview) {
+      // 云端视觉模型不可用（未配 Key / 网络失败）时，降级到浏览器端本地模型预筛
+      setPhase('local');
+      const local = await classifyImageLocal(preview);
+      if (local) {
+        setResult(buildLocalDiagnosis(local));
+        setPhase('result');
+      } else {
+        setError(outcome.message);
+        setPhase('error');
+      }
     } else {
       setError(outcome.message);
       setPhase('error');
@@ -367,22 +380,26 @@ export default function PhotoDiagnose({ onClose, onAsk }: PhotoDiagnoseProps) {
         </div>
       )}
 
-      {phase === 'loading' && (
+      {(phase === 'loading' || phase === 'local') && (
         <div className="mt-2">
           <div
             role="status"
             className="flex items-center gap-2 rounded-[8px] bg-soft px-3 py-2.5 text-[12px] text-text-body"
           >
             <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            正在识别…通常需要 5—15 秒
+            {phase === 'loading'
+              ? '正在识别…通常需要 5—15 秒'
+              : '云端识别不可用，正在用浏览器端模型初筛（首次需下载模型，可能较慢）'}
           </div>
-          <button
-            type="button"
-            onClick={cancelDiagnose}
-            className="mt-2 text-[11.5px] text-text-muted underline-offset-2 hover:text-text-primary hover:underline"
-          >
-            取消识别
-          </button>
+          {phase === 'loading' && (
+            <button
+              type="button"
+              onClick={cancelDiagnose}
+              className="mt-2 text-[11.5px] text-text-muted underline-offset-2 hover:text-text-primary hover:underline"
+            >
+              取消识别
+            </button>
+          )}
         </div>
       )}
 

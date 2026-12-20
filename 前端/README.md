@@ -17,6 +17,8 @@
 - **图表**：折线 / 柱状 / 组合图本地切换（不重新请求）；点击数据点可直接追问；PNG 导出带数据来源水印，CSV 导出带注释行与 BOM
 - **KPI**：总产量 / 峰值年份 / 年均值由数据实时计算；市州对比与产值图会自动切换单位与标签
 - **CSV 分析**：拖拽或选择文件（≤5MB），浏览器本地解析并画像；后端可用时把前 2000 行交给 AI 解读，不可用时退回本地画像
+- **拍照识别**：拍照或选图 → 浏览器压缩 → 云端视觉模型初筛（病名、置信度、可见依据）→ 知识库防治要点；低置信度与云端不可用都强制标「需人工复核」
+- **端侧 AI 预筛**：云端视觉模型不可用时，按需懒加载 Transformers.js 在浏览器本地做图像分类；结果标明通用模型局限与降级原因，端侧失败才回到错误提示
 - **演示模式**：未配置密钥时明确标注「演示模式」，回答仍按问题类型从内置数据与知识库生成
 - **响应式**：≥1280 左图右对话，<1280 地图全宽 + 对话抽屉；390 宽无横向溢出
 
@@ -30,17 +32,22 @@
 | Tailwind CSS | ^4 | `@theme` 设计 Token |
 | ECharts / echarts-for-react | ^5 / ^3 | 图表（按需引入、懒加载） |
 | lucide-react | ^0 | 图标 |
+| TanStack Query | ^5 | 看板数据缓存、失败重试、切换年份自动取消旧请求 |
+| @huggingface/transformers | ^4 | 端侧图像预筛（动态 import，模型按需下载） |
+| Storybook | ^8 | 组件故事与文档（复用 Vite + Tailwind） |
 
 ## 数据流
 
 ```
 ① 本地画像（纯浏览器）：CSV → parseCsv → csvInsight → 图表 / 表格（零请求）
 ② AI 分析（前后端协同）：组件 → useChat → api/askApi → 后端 /api/ask（SSE）→ 组件 props
+③ 看板数据（缓存）：组件 → useRegionData → useQuery → api/regions → 后端 /api/regions*
 ```
 
 - `api/` 只放请求函数：`fetch` + `AbortController` 超时 + 错误类型归一化（网络 / 超时 / HTTP / 解析）
-- `hooks/useChat.ts` 是唯一的数据编排入口，`useReducer` 管理消息、状态、流式片段与错误
-- `utils/` 只放纯函数：CSV 解析、数据画像、响应校验、KPI、图表配置、导出、错误归一化
+- `hooks/useChat.ts` 是对话数据编排入口；消息状态在 `chatReducer.ts`（纯函数），SSE 重试与打字机在 `chatRequest.ts`
+- `hooks/useRegionData.ts` 用 TanStack Query 管理看板三个 GET 请求：缓存 5 分钟、切年份换 queryKey 自动取消旧请求
+- `utils/` 只放纯函数：CSV 解析、数据画像、响应校验、KPI、图表配置、导出、错误归一化、端侧图像分类
 - 组件分容器与展示两类；展示组件 `memo`，`ChartView` 用 `React.lazy` 懒加载
 
 **关于 CSV 的边界**：解析与画图都在浏览器完成；只有「把数据交给 AI 解读」这一步会把前 2000 行发往**本机后端**（后端再按需转发给所配置的大模型）。不写数据库，访问日志只记录路径与状态码。
@@ -71,6 +78,20 @@
 - `KpiCard`、`MessageBubble` 等展示组件 `memo`；消息用稳定 id 作为 key
 - 大 CSV 抽稀后再绘图，避免上千个点拖慢渲染
 
+## 测试与覆盖率
+
+- `npm test`：Vitest 单元与组件测试，共 65 项
+- `npm run test:coverage`：V8 覆盖率统计（语句 / 分支 / 函数 / 行），当前语句 22.02%、分支 66.02%；`utils/` 纯函数层覆盖率高，容器组件与 hooks 是后续补齐重点
+- CI 会运行 lint、typecheck、带覆盖率的测试、生产构建与 Storybook 静态构建
+- story 文件不纳入覆盖率统计
+
+## 组件文档（Storybook）
+
+- `npm run storybook` 本地预览（默认 6006 端口）
+- `npm run build-storybook` 输出静态站点到 `storybook-static/`
+- 故事位于 `src/components/stories/*.stories.tsx`，复用根目录的 Vite（React + Tailwind v4）配置与 `public/` 静态资源
+- 当前覆盖：对话（StatusBar / ErrorBubble / EmptyState）、拍照识别（DiagnoseResultCard 云端命中与端侧降级）、展示组件（KpiCard / Sparkline）
+
 ## 可访问性
 
 - 交互元素均有 `aria-label` 或可见文本；状态条 `aria-live="polite"`
@@ -82,18 +103,27 @@
 
 ```
 src/
-├── main.tsx / App.tsx        # 入口与三栏布局
+├── main.tsx / App.tsx        # 入口（QueryClientProvider）与三栏布局
 ├── styles/globals.css        # @theme 设计 Token
 ├── types/index.ts            # 共享类型
 ├── api/
 │   ├── askApi.ts             # /api/ask 请求封装 + SSE 解析
+│   ├── diagnoseApi.ts        # /api/diagnose 请求封装
+│   ├── regions.ts            # /api/regions* 请求封装
 │   └── health.ts             # /health：模型名与演示模式
-├── hooks/useChat.ts          # 数据编排（消息、流式、CSV、错误）
+├── hooks/
+│   ├── useChat.ts            # 对话数据编排入口
+│   ├── chatReducer.ts        # 消息状态 reducer（纯函数）
+│   ├── chatRequest.ts        # SSE 请求重试 + 打字机
+│   └── useRegionData.ts      # 看板数据 useQuery
 ├── utils/                    # 纯函数：解析、校验、图表配置、导出、KPI、历史
-├── components/               # TopBar / ChatPanel / MessageBubble / ChartCard /
-│                             # ChartView / InputBar / StatusBar / HistoryRail /
-│                             # InfoRail / QuestionMenu / EmptyState / ...
-└── utils/__tests__/          # Vitest 单元测试（18 项）
+│   └── localClassify.ts      # 端侧 AI 图像预筛（Transformers.js，懒加载）
+├── components/
+│   ├── PhotoDiagnose.tsx     # 拍照识别流程
+│   ├── DiagnoseResultCard.tsx # 识别结果卡（初筛命中 / 待人工复核）
+│   ├── stories/              # Storybook 组件故事
+│   └── ...                   # TopBar / MessageBubble / ChartCard / StatusBar / ...
+└── **/__tests__/             # Vitest 单元与组件测试（65 项）
 ```
 
 ## 本地运行
@@ -104,6 +134,9 @@ npm run dev        # 开发服务器（默认 5173）
 npm run build      # tsc --noEmit + vite build
 npm run preview    # 预览构建产物
 npm run test       # Vitest
+npm run test:coverage # Vitest + V8 覆盖率
+npm run storybook  # Storybook 本地预览（6006）
+npm run build-storybook # Storybook 静态构建
 npm run lint       # ESLint（含 jsx-a11y）
 npm run typecheck  # 仅类型检查
 ```
@@ -112,9 +145,10 @@ npm run typecheck  # 仅类型检查
 
 ```bash
 VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_LOCAL_MODEL=Xenova/vit-base-patch16-224   # 可选：端侧图像预筛模型 id
 ```
 
-前端不存储任何 API Key，也不直接请求大模型域名。
+前端不存储任何 API Key，也不直接请求大模型域名。端侧模型首次使用会从 Hugging Face 下载到浏览器缓存（体积取决于模型），只上传压缩后的图片给本机后端。
 
 ## 浏览器支持
 

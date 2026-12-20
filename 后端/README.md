@@ -67,13 +67,15 @@ result  → 完整 AskResponse（含 usage，用于成本观测）
 │   ├── core/                # 配置、异常与错误码、日志、请求上下文
 │   └── services/
 │       ├── agent.py         # Agent 编排：多轮工具调用 + 校验 + 兜底
-│       ├── demo.py          # 演示模式应答器（无密钥时的本地作答）
+│       ├── demo.py          # 演示模式应答器（意图分流 + 知识类回答）
+│       ├── demo_city.py     # 市州数据回答（match_city / cause_and_advice / answer_cities）
+│       ├── demo_common.py   # 共享常量 + text_answer
 │       ├── llm.py           # 模型客户端（工具调用 / 流式 / 超时 / 重试）
 │       ├── data_source.py   # 数据源抽象 + 内置实现（2016–2025 + 八市州）
 │       ├── stream_extract.py# 从流式 JSON 中增量抠出 summary
 │       └── rag/             # BM25 检索器 + 知识库
 ├── mcp_server.py            # MCP Server：同一批工具的 stdio 入口
-├── tests/                   # 48 项测试（Agent / 工具 / RAG / Schema / 安全 / 演示 / MCP）
+├── tests/                   # 102 项测试（Agent / 工具 / RAG / Schema / 安全 / 演示 / MCP）
 ├── tools/                   # rag_eval.py（检索评测）、stream_check.py（流式实测）
 ├── .env.example
 └── requirements.txt

@@ -14,6 +14,7 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: [
         'src/**/*.test.{ts,tsx}',
+        'src/**/*.stories.{ts,tsx}',
         'src/test/**',
         'src/types/**',
         'src/**/*.d.ts',
