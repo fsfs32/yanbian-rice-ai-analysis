@@ -3,7 +3,7 @@
 > 一张按市州分级设色的地图看产量，右侧对话负责解释「为什么」。
 > 地图上的数字来自统计公报并可追溯到来源；对话里的数字来自工具查询，不由模型编造，知识来自本地知识库并标注出处。
 
-**赛项**：全国高校 AI Web 开发挑战赛 · 省赛 · AI 数据分析与可视化方向（命题方向 8）
+**赛项**：全国高校 AI Web 开发挑战赛 · 国赛 · AI 数据分析与可视化方向（命题方向 8）
 **学校 / 组别**：延边职业技术学院 / C 组（高职高专院校）
 **作品形态**：AI Native Web 应用（React + FastAPI + 大模型）
 
@@ -18,6 +18,12 @@
 3. **要看得懂**：农技知识散在省厅与县站的文件里，「什么时候打药」「水放多深」全靠打电话或凭经验。
 
 这个项目把三件事收进一个界面：**地图看得见、结论算得清、知识查得到**。地图默认打开就是吉林省九市州的产量分级设色，点开哪个市，右侧就能就着这个市继续追问；数据全部来自统计公报与《吉林统计年鉴》，回答里的每个吨位都能追到工具返回值。
+
+### 社会价值与商业潜力
+
+项目的主要价值是把公报、年鉴和农技知识变成种植户、合作社与县乡农技站可直接使用的查询、看图与问答工具，减少“找不到、算不清、问不到”的信息门槛；异常预警和拍照初筛还能帮助基层更早发现问题、把问题带到农技站复核。
+
+推广上可先从合作社、县乡农技站的试点开始，采用“基础功能免费 + 机构版订阅 / 私有化部署 + 农技培训与数据报告”的轻量模式；模型调用按量计费，演示模式与端侧预筛可以降低无网络、无密钥场景下的使用成本。收费与试点规模需要在真实用户使用后进一步验证，这里只说明可行的落地路径。
 
 ## 二、能做什么
 
@@ -122,7 +128,18 @@ npm run dev
 
 服务在隐藏窗口运行，日志写入 `logs\backend.log` 与 `logs\frontend.log`。
 
-### 3.4 十分钟验收清单
+### 3.4 Docker 部署（可选）
+
+仓库提供前后端 Docker 配置，适合在服务器或云平台上做在线演示。前端容器用 Nginx 托管构建产物，并把 `/api/*` 与 `/health` 反向代理到后端；前端构建时 API 地址留空，因此浏览器请求走同源路径。
+
+```bash
+# 在项目根目录执行；变量从后端 .env 读取，仍需自行填写模型 Key
+docker compose --env-file 后端/.env up -d --build
+```
+
+启动后访问 <http://localhost:8080>。后端仍可单独通过 <http://127.0.0.1:8000/docs> 查看接口。不填 Key 时容器也会进入演示模式；填写 `VISION_API_KEY` 后才有云端拍照初筛。
+
+### 3.5 十分钟验收清单
 
 | 时间点 | 操作 | 预期结果 |
 |---|---|---|
@@ -147,7 +164,7 @@ flowchart LR
   FE -->|POST /api/ask · SSE| API[FastAPI /api/ask]
   API --> AG[AnalysisAgent<br/>多轮 Function Calling]
   AG -->|query_yield · query_statistics · query_cities| DS[(同一份数据源<br/>CSV：九市州 + 县级)]
-  AG -->|search_knowledge| RAG[(BM25 知识库<br/>13 篇)]
+  AG -->|search_knowledge| RAG[(BM25 + 可选向量<br/>13 篇)]
   AG -->|submit_answer| VAL[Pydantic 校验<br/>+ 数字核对]
   VAL -->|step / delta / result| FE
   REG -->|产量 / 排名 / 占比| FE
@@ -156,9 +173,9 @@ flowchart LR
 ```
 
 - **前端**：React 18 + TypeScript + Vite + Tailwind CSS v4 + ECharts（按需引入、懒加载）+ TanStack Query（看板数据缓存）；拍照识别云端不可用时用 Transformers.js 在浏览器端做图像预筛；组件文档用 Storybook（`npm run storybook`）
-- **后端**：FastAPI + Pydantic v2；`POST /api/ask`（问答，JSON / SSE）+ `POST /api/diagnose`（拍照识别病虫害）+ `GET /api/regions`、`GET /api/regions/years`、`GET /api/regions/counties`（看板、年份列表与县级下钻的只读数据，不走模型）
+- **后端**：FastAPI + Pydantic v2；`POST /api/ask`（问答，JSON / SSE）+ `POST /api/diagnose`（拍照识别病虫害）+ `GET /api/regions`、`GET /api/regions/years`、`GET /api/regions/counties`、`GET /api/regions/anomalies`（看板、年份、县级下钻与异常预警的只读数据，不走模型）+ `GET /health`
 - **模型**：DeepSeek / 通义千问（OpenAI 兼容协议），Function Calling；视觉初筛使用通义千问 VL（`qwen3-vl-plus`，可配）
-- **检索**：BM25 稀疏检索，纯标准库实现（中文单字 + 双字 bigram）
+- **检索**：BM25 稀疏检索，纯标准库实现（中文单字 + 双字 bigram）+ 可选向量语义召回；未配置 `EMBEDDING_API_KEY` 时自动退回纯 BM25
 - **工具协议**：Function Calling 主链路 + 独立 MCP Server，两条链路共用同一数据口径
 - **地图**：ECharts geo + 分级设色（本地发布的 GeoJSON，离线可用，不走外部瓦片服务）
 
@@ -166,7 +183,7 @@ flowchart LR
 
 1. **不让模型碰数字。** 产量、产值、统计量全部通过 `query_yield` / `query_statistics` / `query_cities` 查询数据源，模型只负责组织语言；回答里出现的吨位数字还会做一次核对，必须能追溯到工具返回值。
 2. **结构化输出。** 模型必须通过 `submit_answer` 工具提交结果，字段与枚举受 Pydantic 白名单约束；校验失败自动注入纠错提示重试一次，仍失败降级为纯文字回答，不会把 500 抛给用户。
-3. **RAG 检索增强。** 内置 13 篇延边水稻知识库（栽培、施肥、病虫害、农时、品种、补贴），BM25 检索 + 口语查询改写（「打药」→「防治 药剂」）。30 条真实问法评测：Recall@1 30/30，关闭改写后 Recall@1 下降 6.7 个百分点。
+3. **RAG 检索增强。** 内置 13 篇延边水稻知识库（栽培、施肥、病虫害、农时、品种、补贴），默认 BM25 检索 + 口语查询改写（「打药」→「防治 药剂」）；配置 embedding 后自动启用 BM25 + 向量混合检索（各 0.5 权重），未配置或调用失败时回退纯 BM25。30 条真实问法评测：纯 BM25 配置 Recall@1 30/30，关闭改写后 Recall@1 下降 6.7 个百分点。
 4. **可解释轨迹。** SSE 逐条下发 `step` 事件（理解问题 → 查询数据 → 计算分析 → 生成图表），前端「AI 分析流程」面板展示真实的工具名与调用参数，而不是装饰动画。
 5. **MCP 工具集成。** `后端/mcp_server.py` 用纯标准库实现 MCP over stdio，把同一批工具暴露给 Claude Desktop、IDE 插件等任意 MCP 客户端，与 Web 链路共享数据口径。
 6. **安全与兜底。** CSV 内容按「数据区/指令区」隔离，防提示词注入；接口入参限长（问题 ≤500 字、历史 ≤6 轮、CSV 句柄限行）；错误统一归一化，不向用户暴露堆栈。
@@ -189,7 +206,8 @@ flowchart LR
 
 ```
 吉林省水稻产量一张图/
-├── 一键启动.bat                  # 唯一的入口脚本：启动 / 停止 / 打包
+├── 一键启动.bat                  # Windows 入口脚本：启动 / 停止 / 打包
+├── docker-compose.yml            # Docker 部署入口（可选，见 3.4）
 ├── 前端/                         # React + TS 单页应用
 │   ├── .storybook/               # Storybook 配置（复用 Vite + Tailwind）
 │   ├── src/components/dashboard/ # 一张图：地图、排名、明细、KPI
@@ -217,12 +235,12 @@ flowchart LR
 │   ├── app/services/demo_city.py # 市州数据回答（match_city / cause_and_advice / answer_cities）
 │   ├── app/services/demo_common.py # 共享常量 + text_answer
 │   ├── app/services/diagnose.py  # 视觉初筛归一化 + 知识库防治建议
-│   ├── app/services/rag/         # BM25 检索器 + 13 篇知识库
+│   ├── app/services/rag/         # BM25 + 可选向量检索器 + 13 篇知识库
 │   ├── app/schemas.py            # 数据契约（前后端唯一权威）
 │   ├── app/tools.py              # Function Calling 工具注册表
 │   ├── mcp_server.py             # MCP Server（stdio）
 │   ├── tests/                    # 102 项单元测试
-│   └── tools/                    # rag_eval（检索评测）、stream_check（流式实测）
+│   └── tools/                    # rag_eval（检索评测）、vision_eval（视觉评测）、stream_check（流式实测）
 ├── docs/
 │   ├── ai-history/               # AI Prompt 历史快照与会话导出（比赛材料）
 │   ├── 延边大米-AI数据分析平台-技术文档.pdf
@@ -249,6 +267,13 @@ flowchart LR
 | `VISION_API_KEY` | 空 | 留空则拍照识别不可用，其余功能不受影响 |
 | `VISION_MODEL` | `qwen3-vl-plus` | 视觉模型名 |
 | `VISION_TIMEOUT_SECONDS` | `45` | 单次识图超时（视觉模型首包比文本慢） |
+| `EMBEDDING_BASE_URL` | 千问兼容端点 | 向量检索端点（可选） |
+| `EMBEDDING_API_KEY` | 空 | 留空则 RAG 使用纯 BM25；配置后自动启用 BM25 + 向量混合检索 |
+| `EMBEDDING_MODEL` | `text-embedding-v3` | embedding 模型名 |
+| `EMBEDDING_TIMEOUT_SECONDS` | `20` | embedding 单次调用超时 |
+| `RATE_LIMIT_ENABLED` | `true` | `/api/ask` 按 IP 的令牌桶限流开关 |
+| `RATE_LIMIT_PER_MINUTE` | `30` | 每分钟补充的令牌数 |
+| `RATE_LIMIT_BURST` | `10` | 突发容量 |
 | `CORS_ORIGINS` | 本地 5173 | 放行的前端来源（线上演示改成你的域名） |
 
 前端变量：`VITE_API_BASE_URL`（默认 `http://127.0.0.1:8000`）与可选的 `VITE_LOCAL_MODEL`（端侧预筛模型 id，默认 `Xenova/vit-base-patch16-224`），**不含任何模型 Key**。
@@ -258,7 +283,7 @@ flowchart LR
 1. 所有 Key 只写在 `后端/.env`（本地）或部署平台的环境变量面板（线上），`.env`、`.env.*` 已被 `.gitignore` 排除，仓库里只有不含真实值的 `.env.example` 模板；
 2. 浏览器不直接调用模型服务：前端请求本机后端的 `/api/ask`、`/api/diagnose`，由后端注入 `Authorization` 头再转发，因此 DevTools、打包产物、源码里都看不到 Key；
 3. `一键启动.bat pack` 生成交付压缩包时会显式排除 `.env`、`.venv`、`node_modules`，可直接用于提交；
-4. 后端错误信息只回传状态码与上游报错摘要，不打印 Key；`/api/health` 仅暴露模型名与是否演示模式。
+4. 后端错误信息只回传状态码与上游报错摘要，不打印 Key；`/health` 仅暴露模型名与是否演示模式。
 
 ## 九、测试与自检
 
@@ -266,12 +291,19 @@ flowchart LR
 |---|---|---|
 | `后端: pytest --cov=app` | Agent 编排、工具、RAG、Schema 校验、安全回归、演示模式、MCP、地区数据口径、县级下钻 | 102 passed，行覆盖率 83% |
 | `前端: npm test` | KPI 计算、单位口径、响应校验、演示兜底、reducer、组件交互、端侧图像预筛 | 65 passed |
+| `前端: npm run test:e2e` | Playwright E2E：首屏、预警、问答、县级下钻、CSV 画像、拍照面板 | 6 passed（需前后端已启动） |
 | `前端: npm run test:coverage` | Vitest v8 覆盖率（语句 / 分支 / 函数 / 行） | 语句 22.02%，分支 66.02%（utils 层高，容器组件低） |
 | `前端: npm run typecheck` | TypeScript 严格模式 | 通过 |
 | `前端: npm run build` | 生产构建（ECharts + 端侧模型按需分包 + 懒加载） | 通过 |
 | `前端: npm run build-storybook` | Storybook 组件故事静态构建 | 通过 |
 | `后端: tools/rag_eval.py` | 30 条真实问法的 Recall@1/@3 | 30/30、30/30 |
 | `后端: tools/stream_check.py` | 流式片段数与首末跨度 | 需真实密钥；演示模式会明确标注 |
+
+### AI 效果评测
+
+- **RAG**：`后端/tools/rag_eval.py` 输出 Recall@1/@3，并做“关闭口语改写”的对照；配置 `EMBEDDING_API_KEY` 后会追加纯 BM25 与 BM25 + 向量混合的对照结果，未配置时明确标注只跑了纯 BM25。
+- **视觉**：`后端/tools/vision_eval.py --manifest <清单.json>` 在带标签的水稻图片集上统计病名准确率、拒识率与 uncertain 判定；仓库不附带图片数据，避免版权和体积问题。清单格式和运行方法见 [后端/README.md](后端/README.md)。
+- 评测结果只代表当前配置与测试集，不能替代真实农技人员诊断；视觉初筛结论仍固定展示免责声明。
 
 **AI 协作记录**
 

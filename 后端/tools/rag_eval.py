@@ -3,7 +3,7 @@
 
 为什么要有这个：
 比赛评分里写「生成质量是否因检索增强而显著提升」，但「用了 RAG」和「RAG 有用」
-是两件事。这个脚本提供一个可复现的数字：给定二十条真实问法，
+是两件事。这个脚本提供一个可复现的数字：给定三十条真实问法，
 检索器的前三条结果里有没有命中该答的那篇文档。
 
 用法（在后端目录下）：
@@ -17,6 +17,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import settings  # noqa: E402
+from app.services.embedding import EmbeddingClient  # noqa: E402
 from app.services.rag import KNOWLEDGE_DOCUMENTS, RagRetriever  # noqa: E402
 
 # (用户问法, 期望命中的文档标题关键词)
@@ -114,6 +116,32 @@ def main() -> int:
     print(f"  Recall@1 = {base1}/{total} = {base1 / total * 100:.1f}%")
     print(f"  Recall@3 = {base3}/{total} = {base3 / total * 100:.1f}%")
     print(f"  改写带来的 Recall@1 提升：{(hit1 - base1) / total * 100:.1f} 个百分点")
+
+    # 可选对照：配了 embedding Key 时追加混合检索结果；未配置不发起任何网络请求
+    if settings.embedding_api_key.strip():
+        try:
+            embedding = EmbeddingClient()
+            hybrid = RagRetriever(KNOWLEDGE_DOCUMENTS, embedding=embedding)
+            if hybrid.uses_semantic:
+                h1, h3, hybrid_failures = _run_eval(hybrid, quiet=True)
+                print()
+                print("混合检索（BM25 + 向量，权重 0.5 / 0.5）：")
+                print(f"  Recall@1 = {h1}/{total} = {h1 / total * 100:.1f}%")
+                print(f"  Recall@3 = {h3}/{total} = {h3 / total * 100:.1f}%")
+                print(f"  相对纯 BM25 的 Recall@1 变化：{(h1 - hit1) / total * 100:+.1f} 个百分点")
+                if hybrid_failures:
+                    print("\n混合检索未命中：")
+                    for item in hybrid_failures:
+                        print("  -", item)
+            else:
+                print()
+                print("embedding 已配置但未能启用语义召回（初始化失败），以上仍为纯 BM25 结果。")
+        except Exception as exc:  # noqa: BLE001  评测脚本不应因可选增强失败而中断
+            print()
+            print(f"混合检索评测失败，已保持纯 BM25 结果：{exc}")
+    else:
+        print()
+        print("未配置 EMBEDDING_API_KEY，跳过 BM25 + 向量混合检索对照（以上为纯 BM25 结果）。")
 
     return 0
 

@@ -1,7 +1,7 @@
 # 吉林省水稻 · AI 数据分析服务（后端）
 
-> 前端「吉林省水稻产量一张图」的接入层。
-> 两个接口：`POST /api/ask` 承载问答 / CSV 分析与流式输出，`GET /api/regions` 提供地图看板的只读数据（不走模型）。
+> 前端「吉林省水稻产量一张图」的 AI 接入层。
+> 接口：`POST /api/ask` 承载问答 / CSV 分析与流式输出，`GET /api/regions*` 提供看板只读数据（不走模型），`POST /api/diagnose` 提供拍照初筛，`GET /health` 返回运行模式。
 
 ## 接口
 
@@ -42,14 +42,23 @@ result  → 完整 AskResponse（含 usage，用于成本观测）
 | 口径 | 只返回 CSV 里**已录入**的县；未录入返回空数组 + 说明，`drillable` 表示是否有县级边界 |
 | 录入格式 | `county,220182,榆树市,榆树市,2025,42.10,,220100`（`parent_code` 填所属市州代码） |
 
+## 其他接口
+
+| 路径 | 说明 |
+|---|---|
+| `GET /api/regions/years` | 从 CSV 动态生成可选年份与默认年份 |
+| `GET /api/regions/anomalies` | 确定性规则扫描全量数据，返回分级异常预警清单 |
+| `POST /api/diagnose` | 图片 Base64 → 视觉模型初筛 → 白名单/置信度归一化 → 知识库防治建议 |
+| `GET /health` | 返回当前文本模型名与是否处于演示模式 |
+
 ## 技术栈
 
 | 层 | 技术 |
 |---|---|
 | Web 框架 | FastAPI + Uvicorn |
 | 数据校验 | Pydantic v2 + pydantic-settings |
-| 大模型 | httpx 直连 OpenAI 兼容协议（默认 DeepSeek） |
-| RAG 检索 | BM25 稀疏检索（纯标准库，零依赖）+ 13 篇知识库 |
+| 大模型 | httpx 直连 OpenAI 兼容协议（文本默认 DeepSeek；视觉/embedding 可单独配置） |
+| RAG 检索 | BM25 稀疏检索（纯标准库，零依赖）+ 可选向量语义召回 + 13 篇知识库；未配 embedding 自动回退 |
 | 工具协议 | Function Calling + 独立 MCP Server（stdio / JSON-RPC 2.0） |
 | 输出方式 | JSON / SSE（`text/event-stream`） |
 
@@ -62,8 +71,9 @@ result  → 完整 AskResponse（含 usage，用于成本观测）
 │   ├── schemas.py           # 数据契约（前后端唯一权威定义）
 │   ├── tools.py             # Function Calling 工具注册表（5 个工具）
 │   ├── api/routes/ask.py    # POST /api/ask（JSON / SSE）
-│   ├── api/routes/regions.py# GET /api/regions（看板只读数据）
-│   ├── data/jilin_rice.csv  # 分市州产量数据（唯一来源）
+│   ├── api/routes/regions.py# GET /api/regions*（看板只读数据）
+│   ├── api/routes/diagnose.py# POST /api/diagnose（拍照初筛）
+│   ├── data/jilin_rice.csv  # 分市州与县级产量数据（唯一来源）
 │   ├── core/                # 配置、异常与错误码、日志、请求上下文
 │   └── services/
 │       ├── agent.py         # Agent 编排：多轮工具调用 + 校验 + 兜底
@@ -71,12 +81,15 @@ result  → 完整 AskResponse（含 usage，用于成本观测）
 │       ├── demo_city.py     # 市州数据回答（match_city / cause_and_advice / answer_cities）
 │       ├── demo_common.py   # 共享常量 + text_answer
 │       ├── llm.py           # 模型客户端（工具调用 / 流式 / 超时 / 重试）
-│       ├── data_source.py   # 数据源抽象 + 内置实现（2016–2025 + 八市州）
+│       ├── diagnose.py      # 视觉初筛：白名单、阈值、知识库防治建议
+│       ├── embedding.py     # OpenAI 兼容 embedding 客户端（可选）
+│       ├── data_source.py   # 数据源抽象 + 内置实现（2016–2025 + 九市州）
 │       ├── stream_extract.py# 从流式 JSON 中增量抠出 summary
-│       └── rag/             # BM25 检索器 + 知识库
+│       ├── agent.py / fallback.py / number_check.py # 编排、降级与数字核对
+│       └── rag/             # BM25 + 可选向量检索器 + 知识库
 ├── mcp_server.py            # MCP Server：同一批工具的 stdio 入口
 ├── tests/                   # 102 项测试（Agent / 工具 / RAG / Schema / 安全 / 演示 / MCP）
-├── tools/                   # rag_eval.py（检索评测）、stream_check.py（流式实测）
+├── tools/                   # rag_eval.py（检索评测）、vision_eval.py（视觉评测）、stream_check.py（流式实测）
 ├── .env.example
 └── requirements.txt
 ```
@@ -103,7 +116,7 @@ uvicorn app.main:app --reload --port 8000
 | 问题类型 | 处理方式 |
 |---|---|
 | 产量趋势 / 极值 / 均值 / 波动 / 市州对比 / 产值口径 | 查内置数据源，按真实数值组图表与结论 |
-| 病虫害 / 栽培 / 施肥 / 农时 / 政策 | BM25 检索知识库，按原文摘录作答并标来源 |
+| 病虫害 / 栽培 / 施肥 / 农时 / 政策 | BM25（配了 embedding 时混合向量）检索知识库，按原文摘录作答并标来源 |
 | 寒暄 / 范围外问题 | 说明能力边界，给出可问方向 |
 
 这样做的原因：早期版本在无密钥时统一返回一张产量趋势图，导致「问稻瘟病答产量趋势」。演示模式必须保证**回答与问题对应**，同时响应里带 `demo: true`，前端据此标注「演示模式」。
@@ -119,6 +132,17 @@ uvicorn app.main:app --reload --port 8000
 | `LLM_MAX_TOKENS` | `2048` | 单次回答上限 |
 | `LLM_TIMEOUT_SECONDS` | `20` | 单次调用超时 |
 | `LLM_MAX_RETRIES` | `2` | 失败重试次数 |
+| `VISION_BASE_URL` | 千问兼容端点 | 视觉模型端点（拍照识别） |
+| `VISION_API_KEY` | 空 | 留空则云端拍照识别不可用；前端会尝试端侧预筛 |
+| `VISION_MODEL` | `qwen3-vl-plus` | 视觉模型名 |
+| `VISION_TIMEOUT_SECONDS` | `45` | 单次识别超时 |
+| `EMBEDDING_BASE_URL` | 千问兼容端点 | 向量检索端点（可选） |
+| `EMBEDDING_API_KEY` | 空 | 留空则 RAG 走纯 BM25；配置后启用混合检索 |
+| `EMBEDDING_MODEL` | `text-embedding-v3` | embedding 模型名 |
+| `EMBEDDING_TIMEOUT_SECONDS` | `20` | embedding 调用超时 |
+| `RATE_LIMIT_ENABLED` | `true` | `/api/ask` 令牌桶限流开关 |
+| `RATE_LIMIT_PER_MINUTE` | `30` | 每分钟令牌数 |
+| `RATE_LIMIT_BURST` | `10` | 突发容量 |
 | `CORS_ORIGINS` | 本地 5173 | 放行的前端来源（线上演示改成实际域名） |
 
 ## 核心设计
@@ -149,13 +173,27 @@ echo {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}} | .venv\Scripts\
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                   # 48 项：Agent / 工具 / RAG / Schema / 安全 / 演示 / MCP
+pytest --cov=app --cov-report=term-missing   # 102 项：Agent / 工具 / RAG / Schema / 安全 / 演示 / MCP
 
-.venv\Scripts\python.exe tools/rag_eval.py     # 检索评测：Recall@1、Recall@3、改写对照
+.venv\Scripts\python.exe tools/rag_eval.py     # 检索评测：Recall@1、Recall@3、改写对照；配 embedding 后追加混合检索对比
+.venv\Scripts\python.exe tools/vision_eval.py --manifest <清单.json>  # 带标签图片集上的视觉初筛评测
 .venv\Scripts\python.exe tools/stream_check.py # 流式实测（需后端已启动）
 ```
 
-当前基线：`pytest` 48 passed；`rag_eval` Recall@1 = 30/30、Recall@3 = 30/30；关闭查询改写后 Recall@1 下降 6.7 个百分点。
+当前基线：`pytest` 102 passed、行覆盖率 83%；`rag_eval` 在纯 BM25 配置下 Recall@1 = 30/30、Recall@3 = 30/30；关闭查询改写后 Recall@1 下降 6.7 个百分点。
+
+### 视觉评测清单格式
+
+`tools/vision_eval.py` 读取 JSON 数组，每个条目指定图片路径与期望标签；`expected` 填白名单病名（如 `稻瘟病`）或 `uncertain`（应当拒识/无法判断）。加 `--dry-run` 只校验清单和路径，不调用视觉模型；去掉 `--dry-run` 会逐张调用已配置的视觉模型，产生相应额度消耗。
+
+```json
+[
+  { "image": "samples/rice_blast_01.jpg", "expected": "稻瘟病" },
+  { "image": "samples/not_rice_01.jpg", "expected": "uncertain" }
+]
+```
+
+**当前仓库不附带带标签的病害图片数据集**（避免版权与体积问题）；评测结果需要放入一个可追溯的本地清单后运行。未提供清单时，文档只声称“有评测工具”，不会写不存在的准确率数字。
 
 ## 联调示例
 

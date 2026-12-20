@@ -82,6 +82,7 @@
 
 - `npm test`：Vitest 单元与组件测试，共 65 项
 - `npm run test:coverage`：V8 覆盖率统计（语句 / 分支 / 函数 / 行），当前语句 22.02%、分支 66.02%；`utils/` 纯函数层覆盖率高，容器组件与 hooks 是后续补齐重点
+- `npm run test:e2e`：6 个 Playwright 用例，覆盖首屏、异常预警、问答、县级下钻、CSV 本地画像与拍照识别面板；需要前后端已启动
 - CI 会运行 lint、typecheck、带覆盖率的测试、生产构建与 Storybook 静态构建
 - story 文件不纳入覆盖率统计
 
