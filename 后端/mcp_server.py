@@ -56,7 +56,7 @@ def tool_query_cities(year: int = 2025) -> dict[str, Any]:
 
 
 def tool_search_knowledge(query: str, top_k: int = 3) -> dict[str, Any]:
-    """检索延边水稻农技知识库（栽培、施肥、病虫害、政策等）。"""
+    """检索吉林水稻农技知识库（栽培、施肥、病虫害、政策等）。"""
     results = _retriever.search(query, top_k=int(top_k))
     return {
         "query": query,
@@ -115,7 +115,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "search_knowledge",
-        "description": "检索延边水稻农技知识库，覆盖栽培、施肥、病虫害防治、补贴政策、农时与品种",
+        "description": "检索吉林水稻农技知识库，覆盖栽培、施肥、病虫害防治、补贴政策、农时与品种",
         "inputSchema": {
             "type": "object",
             "properties": {

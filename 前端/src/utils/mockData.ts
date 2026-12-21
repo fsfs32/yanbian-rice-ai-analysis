@@ -96,7 +96,7 @@ export function getMockResponse(question: string): AskResponse {
 
   if (GREETING.test(question)) {
     return textOnly(
-      '你好！我是延边大米数据分析助手，可以回答 2016—2025 年延边州稻谷产量趋势、峰值、年均值和各市州对比这类数据问题。试试问「2016—2025 年产量趋势」。',
+      '你好！我是吉林大米数据分析助手，可以回答 2016—2025 年延边州稻谷产量趋势、峰值、年均值和各市州对比这类数据问题。试试问「2016—2025 年产量趋势」。',
     );
   }
 

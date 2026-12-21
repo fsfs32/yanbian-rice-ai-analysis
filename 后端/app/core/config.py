@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     # 服务
     # ------------------------------------------------------------------
-    app_name: str = "延边大米 · AI 数据分析服务"
+    app_name: str = "吉林大米 · AI 数据分析服务"
     app_env: str = Field(default="development", description="development / production / test")
     debug: bool = True
 

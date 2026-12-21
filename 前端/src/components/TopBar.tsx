@@ -51,7 +51,7 @@ export default function TopBar({ onNewChat, latencyMs, usage }: TopBarProps) {
         {logoOk ? (
           <img
             src="/logo.png"
-            alt="延边大米长势与产量分析"
+            alt="吉林大米长势与产量分析"
             className="h-9 w-9 rounded-lg object-cover"
             onError={() => setLogoOk(false)}
           />

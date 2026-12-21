@@ -25,8 +25,8 @@ setup_logging(level=logging.DEBUG if settings.debug else logging.INFO)
 # 应用实例
 # ---------------------------------------------------------------------------
 app = FastAPI(
-    title="延边大米 · AI 数据分析服务",
-    description="为前端「延边大米长势与产量 AI 数据分析平台」提供唯一接口 /api/ask",
+    title="吉林大米 · AI 数据分析服务",
+    description="为前端「吉林大米长势与产量 AI 数据分析平台」提供唯一接口 /api/ask",
     version="1.0.0",
 )
 

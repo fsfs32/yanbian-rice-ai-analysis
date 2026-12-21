@@ -71,7 +71,7 @@ def _make_query_cities(datasource: DataSource) -> ToolHandler:
 
 
 def _make_search_knowledge(retriever: RagRetriever) -> ToolHandler:
-    """检索延边水稻/农业专业知识库。"""
+    """检索吉林水稻/农业专业知识库。"""
 
     def handler(args: dict[str, Any]) -> dict[str, Any]:
         query = str(args.get("query", "")).strip()
@@ -157,7 +157,7 @@ def build_tool_registry(
             {
                 "name": "search_knowledge",
                 "description": (
-                    "检索延边水稻/农业专业知识库（高产栽培技术、病虫害防治、施肥、"
+                    "检索吉林水稻/农业专业知识库（高产栽培技术、病虫害防治、施肥、"
                     "稻谷补贴政策等）。当用户询问内置产量数据之外的专业问题时调用，"
                     "返回命中的知识片段及其来源。"
                 ),

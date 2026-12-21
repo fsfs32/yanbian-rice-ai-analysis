@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "延边大米 · 长势与产量 AI 分析 —— 高校 AI Web 开发竞赛作品",
+  "description": "吉林大米 · 长势与产量 AI 分析 —— 高校 AI Web 开发竞赛作品",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -18,10 +18,10 @@ describe('chatReducer 状态迁移', () => {
 
   it('APPEND：把分片累积到对应消息的 content，并解除 pending', () => {
     let state = reducer(initialState, { type: 'SEND', userMsgId: 'u1', aiMsgId: 'a1', question: 'q' });
-    state = reducer(state, { type: 'APPEND', id: 'a1', text: '延边' });
+    state = reducer(state, { type: 'APPEND', id: 'a1', text: '吉林' });
     state = reducer(state, { type: 'APPEND', id: 'a1', text: '大米' });
     const ai = state.messages.find((m) => m.id === 'a1');
-    expect(ai?.content).toBe('延边大米');
+    expect(ai?.content).toBe('吉林大米');
     expect(ai?.pending).toBe(false);
   });
 
