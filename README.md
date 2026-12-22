@@ -206,7 +206,7 @@ flowchart LR
 ## 七、目录结构
 
 ```
-吉林省水稻产量一张图/
+吉林大米-AI数据分析平台/
 ├── 一键启动.bat                  # Windows 入口脚本：启动 / 停止 / 打包
 ├── docker-compose.yml            # Docker 部署入口（可选，见 3.4）
 ├── 前端/                         # React + TS 单页应用
@@ -244,6 +244,7 @@ flowchart LR
 │   └── tools/                    # rag_eval（检索评测）、vision_eval（视觉评测）、stream_check（流式实测）
 ├── docs/
 │   ├── ai-history/               # AI Prompt 历史快照与会话导出（比赛材料）
+│   ├── video-demo/               # 视频演示用 CSV（吉林大米产量与产值）
 │   ├── 吉林大米-AI数据分析平台-技术文档.pdf
 │   ├── 视觉模型评测报告.md        # 公开数据集真实图片评测与局限
 │   ├── vision-eval-2026-12-20.json # 逐图评测结果
